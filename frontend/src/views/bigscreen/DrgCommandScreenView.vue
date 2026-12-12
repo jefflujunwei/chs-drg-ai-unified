@@ -363,6 +363,7 @@ const rwTierOpt = computed(() => ({
 
 const radarOpt = computed(() => {
   const r = screenData.value.feeRadar || [];
+  if (r.length === 0) return {};
   return {
     backgroundColor: 'transparent',
     tooltip: {},
@@ -624,7 +625,7 @@ onBeforeUnmount(() => {
   color: #7da2c8;
 }
 
-.chart-box :deep(.echart-box) {
+.chart-box :deep(.echart-card) {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;

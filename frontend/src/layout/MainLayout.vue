@@ -240,10 +240,10 @@ const isDragging = ref(false);
 const activeMenu = computed(() => String(route.meta.activeMenu || route.path));
 
 const domainTabs: Array<{ key: 'all' | 'ai' | 'drg' | 'qc' | 'audit'; label: string; defaultPath?: string }> = [
-  { key: 'all', label: '全部模块' },
+  { key: 'all', label: '全部' },
   { key: 'ai', label: 'AI监管', defaultPath: '/index' },
-  { key: 'drg', label: 'DRG经营成本', defaultPath: '/drg-ops/cockpit' },
-  { key: 'qc', label: '双质控上报', defaultPath: '/setl-qc/audit' },
+  { key: 'drg', label: 'DRG运营', defaultPath: '/drg-ops/cockpit' },
+  { key: 'qc', label: '质控上报', defaultPath: '/setl-qc/audit' },
   { key: 'audit', label: '智能审核', defaultPath: '/smart-audit/realtime' },
 ];
 
@@ -360,8 +360,12 @@ onMounted(async () => {
   appStore.syncResponsiveSidebar();
   window.addEventListener('resize', onResize);
   await appStore.fetchBranding();
-  if (authStore.token && !authStore.orgData) {
-    await authStore.loadOrgData();
+  if (authStore.token) {
+    try {
+      await authStore.fetchMe();
+    } catch {
+      // handled by interceptor
+    }
   }
 });
 
@@ -560,20 +564,21 @@ onBeforeUnmount(() => {
 .domain-switcher {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   background: #f1f6fd;
   border: 1px solid #dbe7f6;
-  padding: 3px;
+  padding: 2px;
   border-radius: 999px;
+  flex-shrink: 0;
 }
 
 .dom-pill {
   border: none;
   background: transparent;
   color: #334155;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  padding: 4px 10px;
+  padding: 4px 8px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -617,15 +622,15 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 11px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   color: #0f3b78;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
-  max-width: 210px;
+  max-width: 158px;
   transition: background 0.15s, border-color 0.15s;
 }
 .header-hosp-pill span {
