@@ -1,0 +1,71 @@
+services:
+  mysql:
+    image: mysql:8.4.5
+    container_name: chs-drg-ai-mysql84
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: RootPassword#2026
+      MYSQL_DATABASE: drg_ai_unified
+      MYSQL_USER: drg_app
+      MYSQL_PASSWORD: DrgMysql#2026
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-authentication-plugin=caching_sha2_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - ../database/init-mysql.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - drg_ai_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "drg_app", "-pDrgMysql#2026"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: chs-drg-ai-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: ../deploy/Dockerfile.backend
+    container_name: chs-drg-ai-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      PORT: 9019
+      NODE_ENV: production
+      DB_TYPE: mysql
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: drg_app
+      MYSQL_PASSWORD: DrgMysql#2026
+      MYSQL_DATABASE: drg_ai_unified
+      REDIS_ENABLED: "true"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "9019:9019"
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.frontend
+    container_name: chs-drg-ai-nginx
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  drg_ai_mysql_data:
