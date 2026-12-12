@@ -13,8 +13,8 @@ async function bootstrap() {
   const app = createApp();
   const server = app.listen(env.port, '0.0.0.0', () => {
     console.log('====================================================================');
-    console.log('  CHS-DRG 支付管理与 AI 智能监管运营协同一体化平台 V2.0 已启动');
-    console.log(`  访问地址: http://127.0.0.1:${env.port}/index`);
+    console.log('  CHS-DRG 支付管理与全院精细化运营 AI 协同一体化平台 V3.0 已启动');
+    console.log(`  访问地址: http://127.0.0.1:${env.port}/index (门户: /portal)`);
     console.log(`  数据库模式: ${env.dbType.toUpperCase()} | Redis: ${env.redis.enabled ? 'ENABLED' : 'MEMORY_FALLBACK'}`);
     console.log(`  万达6001实时接口: POST http://127.0.0.1:${env.port}/zfjg/prior/drgyjpt`);
     console.log(`  启动耗时: ${Date.now() - t0}ms`);

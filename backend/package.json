@@ -1,7 +1,7 @@
 {
   "name": "drg-ai-unified-backend",
-  "version": "2.0.0",
-  "description": "CHS-DRG 支付管理与 AI 智能监管运营协同一体化平台后端服务（独立 MySQL 8.4.5 / SQLite 双模）",
+  "version": "3.0.0",
+  "description": "CHS-DRG 支付管理与全院精细化运营 AI 协同一体化平台 V3.0 后端服务（独立 MySQL 8.4.5 / SQLite 双模）",
   "private": true,
   "scripts": {
     "dev": "tsx watch src/index.ts",

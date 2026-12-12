@@ -11,17 +11,20 @@ services:
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
-      - --default-authentication-plugin=caching_sha2_password
+      - --performance-schema=OFF
+      - --innodb-buffer-pool-size=64M
+      - --sql-mode=STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
     ports:
       - "3306:3306"
     volumes:
       - ../database/init-mysql.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - drg_ai_mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "drg_app", "-pDrgMysql#2026"]
-      interval: 10s
+      test: ["CMD-SHELL", "MYSQL_PWD=DrgMysql#2026 mysqladmin ping -h 127.0.0.1 -u drg_app --silent"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 30
+      start_period: 15s
 
   redis:
     image: redis:7-alpine
