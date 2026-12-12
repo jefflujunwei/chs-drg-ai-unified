@@ -60,7 +60,10 @@
           <h1 class="title">{{ loginTitle }}</h1>
         </div>
 
-        <p class="login-form__hint">请使用平台账号登录</p>
+        <p class="login-form__hint">
+          <span v-if="hospitalName" class="login-hosp-tag">{{ hospitalName }}</span>
+          <span>请使用平台账号登录</span>
+        </p>
 
         <el-form :model="form" @submit.prevent="handleLogin" class="chs-form">
           <el-form-item>
@@ -141,7 +144,8 @@ const router = useRouter();
 const authStore = useAuthStore();
 
 const loginTitle = ref('基于 AI 数智技术的\nDRG支付与智能监管协同平台');
-const footerContent = ref('Copyright © 2025-2026 CHS-DRG 支付管理与AI智能监管运营协同一体化平台. All Rights Reserved.');
+const hospitalName = ref('中国人民解放军海军军医大学第三附属医院');
+const footerContent = ref('Copyright © 2025-2026 中国人民解放军海军军医大学第三附属医院 · CHS-DRG 支付管理与AI智能监管运营协同一体化平台. All Rights Reserved.');
 const loading = ref(false);
 
 const form = reactive({
@@ -160,6 +164,7 @@ async function fetchBranding() {
   try {
     const res: any = await request.get('/branding/public', { params: { username: form.username } });
     if (res.data?.loginTitle) loginTitle.value = res.data.loginTitle;
+    if (res.data?.hospitalName) hospitalName.value = res.data.hospitalName;
     if (res.data?.footerContent) footerContent.value = res.data.footerContent;
     if (res.data?.browserTitle) document.title = res.data.browserTitle;
   } catch {
@@ -290,9 +295,23 @@ onMounted(() => {
 }
 
 .login-form__hint {
-  margin: 0 0 26px;
+  margin: 0 0 24px;
   color: #42677d;
-  font-size: 14px;
+  font-size: 13.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.login-hosp-tag {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f6f9f;
+  background: rgba(15, 111, 159, 0.09);
+  padding: 3px 10px;
+  border-radius: 999px;
 }
 
 .chs-form :deep(.el-form-item) {

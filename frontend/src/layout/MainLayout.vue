@@ -1,7 +1,15 @@
 <template>
-  <div class="shell-root" :class="{ 'is-collapsed': appStore.sidebarCollapsed }">
-    <!-- Unified Light-Blue Grouped Sidebar -->
-    <aside class="shell-sidebar">
+  <div
+    class="shell-root"
+    :class="{
+      'is-collapsed': appStore.sidebarMode === 'collapsed',
+      'is-hidden': appStore.sidebarMode === 'hidden',
+      'is-dragging': isDragging,
+    }"
+    :style="{ '--sidebar-w': `${appStore.effectiveSidebarPx}px` }"
+  >
+    <!-- Resizable / Collapsible / Hideable Left Sidebar -->
+    <aside v-show="appStore.sidebarMode !== 'hidden'" class="shell-sidebar">
       <div class="brand-bar" @click="router.push('/index')">
         <div class="brand-logo">
           <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
@@ -16,9 +24,11 @@
             </defs>
           </svg>
         </div>
-        <div v-if="!appStore.sidebarCollapsed" class="brand-text">
-          <span class="brand-title">CHS-DRG · AI协同</span>
-          <span class="brand-sub">支付管理与智能监管一体化</span>
+        <div v-if="appStore.sidebarMode === 'expanded'" class="brand-text">
+          <span class="brand-title">{{ appStore.branding.sidebarTitle }}</span>
+          <span class="brand-sub" :title="appStore.branding.hospitalName">
+            {{ appStore.branding.sidebarSubTitle || appStore.branding.hospitalShortName }}
+          </span>
         </div>
       </div>
 
@@ -26,7 +36,7 @@
         <el-menu
           :default-active="activeMenu"
           :default-openeds="defaultOpenGroups"
-          :collapse="appStore.sidebarCollapsed"
+          :collapse="appStore.sidebarMode === 'collapsed'"
           :collapse-transition="false"
           router
           class="shell-menu"
@@ -43,6 +53,29 @@
           </el-sub-menu>
         </el-menu>
       </el-scrollbar>
+
+      <!-- Bottom Quick Mode Footer -->
+      <div class="sidebar-footer" v-if="appStore.sidebarMode === 'expanded'">
+        <span class="sf-hint">拖拽右边缘调节宽度 ({{ appStore.sidebarWidth }}px)</span>
+        <el-tooltip content="完全隐藏侧栏（全宽视图）" placement="top">
+          <el-button link size="small" @click="appStore.toggleSidebarHidden">
+            <el-icon><DArrowLeft /></el-icon>
+          </el-button>
+        </el-tooltip>
+      </div>
+
+      <!-- Interactive Drag-to-Resize Handle -->
+      <div
+        class="resize-handle"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="拖拽调节左侧菜单栏宽度（双击恢复默认）"
+        title="拖拽调节左侧菜单宽度（拖至最左自动折叠，双击恢复默认）"
+        @mousedown="startResize"
+        @dblclick="appStore.resetSidebarWidth"
+      >
+        <span class="resize-grip"></span>
+      </div>
     </aside>
 
     <!-- Right Main Workspace -->
@@ -50,12 +83,29 @@
       <!-- Unified Top Header -->
       <header class="shell-header">
         <div class="header-left">
-          <el-button text class="collapse-btn" @click="appStore.toggleSidebar">
-            <el-icon size="18">
-              <Expand v-if="appStore.sidebarCollapsed" />
-              <Fold v-else />
-            </el-icon>
-          </el-button>
+          <el-tooltip :content="appStore.sidebarMode === 'expanded' ? '折叠为图标栏' : '展开侧边栏'" placement="bottom">
+            <el-button text class="collapse-btn" @click="appStore.toggleSidebar">
+              <el-icon size="18">
+                <Expand v-if="appStore.sidebarMode !== 'expanded'" />
+                <Fold v-else />
+              </el-icon>
+            </el-button>
+          </el-tooltip>
+
+          <el-tooltip :content="appStore.sidebarMode === 'hidden' ? '显示左侧菜单栏' : '隐藏左侧菜单栏（宽屏模式）'" placement="bottom">
+            <el-button
+              text
+              class="collapse-btn"
+              :type="appStore.sidebarMode === 'hidden' ? 'primary' : ''"
+              @click="appStore.toggleSidebarHidden"
+            >
+              <el-icon size="16">
+                <DArrowRight v-if="appStore.sidebarMode === 'hidden'" />
+                <DArrowLeft v-else />
+              </el-icon>
+            </el-button>
+          </el-tooltip>
+
           <el-breadcrumb separator="/">
             <el-breadcrumb-item :to="{ path: '/index' }">首页</el-breadcrumb-item>
             <el-breadcrumb-item v-if="route.meta.module">{{ route.meta.module }}</el-breadcrumb-item>
@@ -64,6 +114,14 @@
         </div>
 
         <div class="header-right">
+          <!-- Configurable Hospital Emblem Pill -->
+          <el-tooltip :content="`${appStore.branding.hospitalName}（点击配置机构名称）`" placement="bottom">
+            <div class="header-hosp-pill" @click="router.push('/system/branding')">
+              <el-icon><OfficeBuilding /></el-icon>
+              <span>{{ appStore.branding.hospitalShortName || appStore.branding.hospitalName }}</span>
+            </div>
+          </el-tooltip>
+
           <div class="ai-header-triggers">
             <el-button size="small" type="primary" round class="ai-pill hub" @click="router.push('/contest/home')">
               <el-icon style="margin-right:4px"><Cpu /></el-icon> 智能中枢
@@ -91,7 +149,8 @@
                 <el-dropdown-item disabled>
                   {{ authStore.user?.username }}（{{ authStore.user?.roleName || authStore.user?.roleCode }}）
                 </el-dropdown-item>
-                <el-dropdown-item command="home" divided>监管运营闭环首页</el-dropdown-item>
+                <el-dropdown-item command="branding" divided>机构与品牌配置</el-dropdown-item>
+                <el-dropdown-item command="home">监管运营闭环首页</el-dropdown-item>
                 <el-dropdown-item command="cockpit">DRG 支付运营驾驶舱</el-dropdown-item>
                 <el-dropdown-item command="panorama">AI 智能体指挥中枢</el-dropdown-item>
                 <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
@@ -124,13 +183,13 @@
       </main>
     </div>
 
-    <!-- Global AI Assistants (Small Nurse & DRG 2.0 Quick Grouper Drawers) -->
+    <!-- Global AI Assistants -->
     <FloatingAssistants />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useAppStore } from '../stores/app';
@@ -141,6 +200,7 @@ const router = useRouter();
 const authStore = useAuthStore();
 const appStore = useAppStore();
 
+const isDragging = ref(false);
 const activeMenu = computed(() => String(route.meta.activeMenu || route.path));
 
 const currentBreadcrumb = computed(() => {
@@ -167,6 +227,35 @@ const defaultOpenGroups = computed(() => {
   return matched ? [matched.id] : ['M0', 'M1'];
 });
 
+function startResize(ev: MouseEvent) {
+  ev.preventDefault();
+  isDragging.value = true;
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+
+  const onMove = (moveEv: MouseEvent) => {
+    const x = moveEv.clientX;
+    if (x < 128) {
+      appStore.sidebarMode = 'collapsed';
+      localStorage.setItem('drg_sidebar_mode', 'collapsed');
+    } else {
+      appStore.setSidebarWidth(x);
+    }
+  };
+
+  const onUp = () => {
+    isDragging.value = false;
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+    window.dispatchEvent(new Event('resize'));
+  };
+
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+}
+
 function handleCloseTab(path: string) {
   const next = appStore.closeTab(path);
   if (route.path === path && next) {
@@ -175,7 +264,8 @@ function handleCloseTab(path: string) {
 }
 
 function handleUserCmd(cmd: string) {
-  if (cmd === 'home') router.push('/index');
+  if (cmd === 'branding') router.push('/system/branding');
+  else if (cmd === 'home') router.push('/index');
   else if (cmd === 'cockpit') router.push('/drg-ops/cockpit');
   else if (cmd === 'panorama') router.push('/contest/home');
   else if (cmd === 'logout') {
@@ -191,6 +281,7 @@ function onResize() {
 onMounted(async () => {
   appStore.syncResponsiveSidebar();
   window.addEventListener('resize', onResize);
+  await appStore.fetchBranding();
   if (authStore.token && !authStore.orgData) {
     await authStore.loadOrgData();
   }
@@ -209,7 +300,7 @@ onBeforeUnmount(() => {
 }
 
 .shell-sidebar {
-  width: 244px;
+  width: var(--sidebar-w, 228px);
   flex-shrink: 0;
   background: #ffffff;
   border-right: 1px solid #e2eaf4;
@@ -220,12 +311,40 @@ onBeforeUnmount(() => {
   left: 0;
   bottom: 0;
   z-index: 40;
-  transition: width 0.2s ease;
+  transition: width 0.18s ease;
   box-shadow: 2px 0 12px rgba(15, 59, 120, 0.05);
 }
 
-.shell-root.is-collapsed .shell-sidebar {
-  width: 64px;
+.shell-root.is-dragging .shell-sidebar,
+.shell-root.is-dragging .shell-main {
+  transition: none !important;
+}
+
+.resize-handle {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.resize-grip {
+  width: 3px;
+  height: 44px;
+  border-radius: 3px;
+  background: transparent;
+  transition: background 0.15s, height 0.15s;
+}
+
+.resize-handle:hover .resize-grip,
+.shell-root.is-dragging .resize-grip {
+  background: #2563eb;
+  height: 84px;
 }
 
 .brand-bar {
@@ -233,7 +352,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 14px;
+  padding: 0 13px;
   border-bottom: 1px solid #edf2f8;
   cursor: pointer;
   background: linear-gradient(180deg, #f3f9ff 0%, #ffffff 100%);
@@ -242,21 +361,26 @@ onBeforeUnmount(() => {
 }
 
 .brand-text {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  line-height: 1.2;
+  line-height: 1.22;
 }
 
 .brand-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   color: #0f3b78;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .brand-sub {
   font-size: 10.5px;
   color: #0f6f9f;
   margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sidebar-scroll {
@@ -265,7 +389,7 @@ onBeforeUnmount(() => {
 
 .shell-menu {
   border-right: none;
-  padding: 6px 0 18px;
+  padding: 6px 0 12px;
   --el-menu-text-color: #1e3a5f;
   --el-menu-hover-text-color: #1565c0;
   --el-menu-hover-bg-color: #eef5ff;
@@ -273,19 +397,19 @@ onBeforeUnmount(() => {
 }
 
 :deep(.shell-menu .el-sub-menu__title) {
-  height: 42px;
-  line-height: 42px;
-  font-size: 13.5px;
+  height: 40px;
+  line-height: 40px;
+  font-size: 13px;
   font-weight: 700;
   color: #0f3b78;
 }
 
 :deep(.shell-menu .el-menu-item) {
-  height: 38px;
-  line-height: 38px;
-  margin: 2px 8px;
+  height: 36px;
+  line-height: 36px;
+  margin: 2px 6px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 :deep(.shell-menu .el-menu-item.is-active) {
@@ -294,27 +418,43 @@ onBeforeUnmount(() => {
   box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
 }
 
+.sidebar-footer {
+  height: 34px;
+  padding: 0 12px;
+  border-top: 1px solid #edf2f8;
+  background: #f8fbff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sf-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .shell-main {
   flex: 1;
-  margin-left: 244px;
+  margin-left: var(--sidebar-w, 228px);
   min-width: 0;
   display: flex;
   flex-direction: column;
-  transition: margin-left 0.2s ease;
-}
-
-.shell-root.is-collapsed .shell-main {
-  margin-left: 64px;
+  transition: margin-left 0.18s ease;
 }
 
 .shell-header {
   height: 54px;
   background: #ffffff;
   border-bottom: 1px solid #e7eef7;
-  padding: 0 18px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   position: sticky;
   top: 0;
   z-index: 30;
@@ -323,24 +463,51 @@ onBeforeUnmount(() => {
 .header-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .collapse-btn {
-  padding: 6px 8px;
+  padding: 6px;
   color: #0f3b78;
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.header-hosp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #0f3b78;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  max-width: 210px;
+  transition: background 0.15s, border-color 0.15s;
+}
+.header-hosp-pill span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.header-hosp-pill:hover {
+  background: #dbeafe;
+  border-color: #60a5fa;
 }
 
 .ai-header-triggers {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .ai-pill {
@@ -371,7 +538,7 @@ onBeforeUnmount(() => {
 .user-trigger {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   cursor: pointer;
   padding: 4px 8px;
   border-radius: 20px;
@@ -386,7 +553,7 @@ onBeforeUnmount(() => {
 }
 
 .user-name {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: #1e293b;
 }

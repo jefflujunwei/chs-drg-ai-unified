@@ -102,6 +102,17 @@ export async function seedDatabase(db: DbAdapter, force = false): Promise<void> 
   await ensureSchema(db);
   const existing = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM sys_user');
   if (!force && existing && Number(existing.cnt) > 0) {
+    // Idempotent upgrade: ensure M6_3 (机构与品牌配置) menu exists on already-seeded DBs
+    const hasBrandingMenu = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM sys_menu WHERE id = ?', ['M6_3']);
+    if (!hasBrandingMenu || Number(hasBrandingMenu.cnt) === 0) {
+      await db.execute(
+        `INSERT INTO sys_menu (id,parent_id,code,name,path,icon,menu_type,perm_code,module_key,sort_order,visible,status)
+         VALUES ('M6_3','M6','sys_branding','机构与品牌配置','/system/branding','OfficeBuilding','menu','sys:branding','system',63,1,1)`
+      );
+      for (const roleId of ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG']) {
+        await db.execute(`INSERT INTO sys_role_menu (id,role_id,menu_id) VALUES (?,?,?)`, [`RM_BR_${roleId}`, roleId, 'M6_3']);
+      }
+    }
     await seedAiDatabase(db, false);
     console.log('[Seed] Database already seeded, skipping.');
     return;

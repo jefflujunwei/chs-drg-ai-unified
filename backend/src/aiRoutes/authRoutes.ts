@@ -6,31 +6,99 @@ import { requireAuth, signToken } from '../middleware/authMiddleware';
 
 const router = Router();
 
+export const DEFAULT_BRANDING = {
+  hospitalName: '中国人民解放军海军军医大学第三附属医院',
+  hospitalShortName: '海军军医大学第三附属医院',
+  campusSubtitle: '杨浦院区 / 嘉定院区',
+  systemTitle: '大病保险AI智能运营综合管理系统',
+  loginTitle: '基于 AI 数智技术的\nDRG支付与智能监管协同平台',
+  browserTitle: 'CHS-DRG 支付管理与AI智能监管运营协同一体化平台',
+  sidebarTitle: 'CHS-DRG · AI协同',
+  sidebarSubTitle: '海军军医大学第三附属医院',
+  footerContent:
+    'Copyright © 2025-2026 中国人民解放军海军军医大学第三附属医院 · CHS-DRG 支付管理与AI智能监管运营协同一体化平台. All Rights Reserved.',
+};
+
+async function loadBrandingConfig() {
+  const db = getDb();
+  const row = await db.queryOne<any>('SELECT config_value_json, updated_at FROM sys_kv_config WHERE config_key = ?', [
+    'platform_branding',
+  ]);
+  if (!row?.config_value_json) {
+    return { ...DEFAULT_BRANDING, updatedAt: '' };
+  }
+  try {
+    const parsed = JSON.parse(row.config_value_json);
+    return { ...DEFAULT_BRANDING, ...parsed, updatedAt: row.updated_at || '' };
+  } catch {
+    return { ...DEFAULT_BRANDING, updatedAt: '' };
+  }
+}
+
 router.get('/captchaImage', (_req, res) => {
   res.json({ code: 200, msg: '操作成功', captchaEnabled: false });
 });
 
-router.get('/branding/public', async (req, res) => {
-  const username = String(req.query.username || '').trim();
-  let loginTitle = '基于 AI 数智技术的\nDRG支付与智能监管协同平台';
-  if (username === 'aijg') {
-    loginTitle = '大病保险AI智能运营综合管理系统';
-  } else if (username === 'drg_test') {
-    loginTitle = 'CHS-DRG 支付管理与\nAI智能监管协同一体化平台';
+router.get('/branding/public', async (req, res, next) => {
+  try {
+    const cfg = await loadBrandingConfig();
+    const username = String(req.query.username || '').trim();
+    const customSaved = Boolean(cfg.updatedAt);
+    let loginTitle = cfg.loginTitle;
+    if (!customSaved && username === 'aijg') {
+      loginTitle = cfg.systemTitle;
+    }
+    res.json({
+      code: 200,
+      data: {
+        ...cfg,
+        loginTitle,
+        homeWelcome: '欢迎使用',
+        homeTitle: cfg.systemTitle,
+        homeSectionTitle: '智慧医保',
+        homeSectionSubtitle: 'AI智能监管 · 数据驱动决策 · 全流程风险防控',
+      },
+    });
+  } catch (err) {
+    next(err);
   }
-  res.json({
-    code: 200,
-    data: {
-      loginTitle,
-      browserTitle: 'CHS-DRG 支付管理与AI智能监管运营协同一体化平台',
-      sidebarTitle: 'DRG-AI 监管+支付协同',
-      footerContent: 'Copyright © 2025-2026 CHS-DRG 支付管理与AI智能监管运营协同一体化平台. All Rights Reserved.',
-      homeWelcome: '欢迎使用',
-      homeTitle: '大病保险AI智能运营综合管理系统',
-      homeSectionTitle: '智慧医保',
-      homeSectionSubtitle: 'AI智能监管 · 数据驱动决策 · 全流程风险防控',
-    },
-  });
+});
+
+router.get('/branding', requireAuth, async (_req, res, next) => {
+  try {
+    const cfg = await loadBrandingConfig();
+    res.json({ code: 200, data: cfg, defaults: DEFAULT_BRANDING });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/branding', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const b = req.body || {};
+    const prev = await loadBrandingConfig();
+    const nextCfg = {
+      hospitalName: String(b.hospitalName ?? prev.hospitalName).trim() || DEFAULT_BRANDING.hospitalName,
+      hospitalShortName: String(b.hospitalShortName ?? prev.hospitalShortName).trim() || DEFAULT_BRANDING.hospitalShortName,
+      campusSubtitle: String(b.campusSubtitle ?? prev.campusSubtitle).trim(),
+      systemTitle: String(b.systemTitle ?? prev.systemTitle).trim() || DEFAULT_BRANDING.systemTitle,
+      loginTitle: String(b.loginTitle ?? prev.loginTitle).trim() || DEFAULT_BRANDING.loginTitle,
+      browserTitle: String(b.browserTitle ?? prev.browserTitle).trim() || DEFAULT_BRANDING.browserTitle,
+      sidebarTitle: String(b.sidebarTitle ?? prev.sidebarTitle).trim() || DEFAULT_BRANDING.sidebarTitle,
+      sidebarSubTitle: String(b.sidebarSubTitle ?? prev.sidebarSubTitle).trim(),
+      footerContent: String(b.footerContent ?? prev.footerContent).trim() || DEFAULT_BRANDING.footerContent,
+    };
+    const now = nowStr();
+    await db.execute('DELETE FROM sys_kv_config WHERE config_key = ?', ['platform_branding']);
+    await db.execute(
+      'INSERT INTO sys_kv_config (config_key, config_value_json, description, updated_at) VALUES (?, ?, ?, ?)',
+      ['platform_branding', JSON.stringify(nextCfg), '平台医院机构名称与品牌展示配置', now]
+    );
+    res.json({ code: 200, msg: '机构与品牌配置已保存并生效', data: { ...nextCfg, updatedAt: now } });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Unified login compatible with both RuoYi `/prod-api/login` and DRG `/api/auth/login`

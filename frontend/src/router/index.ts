@@ -75,6 +75,7 @@ const routes: RouteRecordRaw[] = [
       // Module 6: 系统权限管理
       { path: 'system/users', name: 'SysUsers', component: () => import('../views/system/UserManageView.vue'), meta: { title: '用户管理', module: '系统权限管理' } },
       { path: 'system/roles', name: 'SysRoles', component: () => import('../views/system/RoleMenuManageView.vue'), meta: { title: '角色与菜单管理', module: '系统权限管理' } },
+      { path: 'system/branding', name: 'SysBranding', component: () => import('../views/system/BrandingConfigView.vue'), meta: { title: '机构与品牌配置', module: '系统权限管理' } },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/index' },

@@ -75,6 +75,7 @@ export const SEED_MENUS = [
   { id: 'M6', parent_id: null, code: 'sys_rbac', name: '系统权限管理', path: '/system', icon: 'Lock', menu_type: 'dir', perm_code: 'sys:root', module_key: 'system', sort_order: 60 },
   { id: 'M6_1', parent_id: 'M6', code: 'sys_users', name: '用户管理', path: '/system/users', icon: 'User', menu_type: 'menu', perm_code: 'sys:users', module_key: 'system', sort_order: 61 },
   { id: 'M6_2', parent_id: 'M6', code: 'sys_roles', name: '角色与菜单管理', path: '/system/roles', icon: 'Key', menu_type: 'menu', perm_code: 'sys:roles', module_key: 'system', sort_order: 62 },
+  { id: 'M6_3', parent_id: 'M6', code: 'sys_branding', name: '机构与品牌配置', path: '/system/branding', icon: 'OfficeBuilding', menu_type: 'menu', perm_code: 'sys:branding', module_key: 'system', sort_order: 63 },
 ];
 
 export const SEED_QC_RULES = [

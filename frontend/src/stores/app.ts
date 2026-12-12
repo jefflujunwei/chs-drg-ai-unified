@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import request from '../api/request';
 
 export interface VisitedTab {
   path: string;
@@ -6,20 +7,118 @@ export interface VisitedTab {
   affix?: boolean;
 }
 
+export interface BrandingConfig {
+  hospitalName: string;
+  hospitalShortName: string;
+  campusSubtitle: string;
+  systemTitle: string;
+  loginTitle: string;
+  browserTitle: string;
+  sidebarTitle: string;
+  sidebarSubTitle: string;
+  footerContent: string;
+  updatedAt?: string;
+}
+
+const DEFAULT_BRANDING: BrandingConfig = {
+  hospitalName: '中国人民解放军海军军医大学第三附属医院',
+  hospitalShortName: '海军军医大学第三附属医院',
+  campusSubtitle: '杨浦院区 / 嘉定院区',
+  systemTitle: '大病保险AI智能运营综合管理系统',
+  loginTitle: '基于 AI 数智技术的\nDRG支付与智能监管协同平台',
+  browserTitle: 'CHS-DRG 支付管理与AI智能监管运营协同一体化平台',
+  sidebarTitle: 'CHS-DRG · AI协同',
+  sidebarSubTitle: '海军军医大学第三附属医院',
+  footerContent:
+    'Copyright © 2025-2026 中国人民解放军海军军医大学第三附属医院 · CHS-DRG 支付管理与AI智能监管运营协同一体化平台. All Rights Reserved.',
+};
+
+const savedWidth = Number(localStorage.getItem('drg_sidebar_width') || 228);
+const savedMode = (localStorage.getItem('drg_sidebar_mode') || 'expanded') as 'expanded' | 'collapsed' | 'hidden';
+
 export const useAppStore = defineStore('app', {
   state: () => ({
-    sidebarCollapsed: false,
+    sidebarWidth: Math.min(340, Math.max(180, Number.isFinite(savedWidth) ? savedWidth : 228)),
+    sidebarMode: (['expanded', 'collapsed', 'hidden'].includes(savedMode) ? savedMode : 'expanded') as
+      | 'expanded'
+      | 'collapsed'
+      | 'hidden',
     visitedTabs: [{ path: '/index', title: '监管运营闭环首页', affix: true }] as VisitedTab[],
     activeCaseId: 'DZBL-7',
     nurseDrawerOpen: false,
     grouperDrawerOpen: false,
+    branding: { ...DEFAULT_BRANDING } as BrandingConfig,
+    brandingLoaded: false,
   }),
+  getters: {
+    sidebarCollapsed(state): boolean {
+      return state.sidebarMode === 'collapsed';
+    },
+    effectiveSidebarPx(state): number {
+      if (state.sidebarMode === 'hidden') return 0;
+      if (state.sidebarMode === 'collapsed') return 60;
+      return state.sidebarWidth;
+    },
+  },
   actions: {
+    setSidebarWidth(px: number) {
+      const clamped = Math.round(Math.min(340, Math.max(180, px)));
+      this.sidebarWidth = clamped;
+      this.sidebarMode = 'expanded';
+      localStorage.setItem('drg_sidebar_width', String(clamped));
+      localStorage.setItem('drg_sidebar_mode', 'expanded');
+    },
     toggleSidebar() {
-      this.sidebarCollapsed = !this.sidebarCollapsed;
+      if (this.sidebarMode === 'expanded') {
+        this.sidebarMode = 'collapsed';
+      } else {
+        this.sidebarMode = 'expanded';
+      }
+      localStorage.setItem('drg_sidebar_mode', this.sidebarMode);
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
+    },
+    toggleSidebarHidden() {
+      this.sidebarMode = this.sidebarMode === 'hidden' ? 'expanded' : 'hidden';
+      localStorage.setItem('drg_sidebar_mode', this.sidebarMode);
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
+    },
+    resetSidebarWidth() {
+      this.sidebarWidth = 228;
+      this.sidebarMode = 'expanded';
+      localStorage.setItem('drg_sidebar_width', '228');
+      localStorage.setItem('drg_sidebar_mode', 'expanded');
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
     },
     syncResponsiveSidebar() {
-      this.sidebarCollapsed = window.innerWidth < 1024;
+      if (window.innerWidth < 1024 && this.sidebarMode === 'expanded') {
+        this.sidebarMode = 'collapsed';
+      }
+    },
+    async fetchBranding(force = false) {
+      if (this.brandingLoaded && !force) return;
+      try {
+        const res: any = await request.get('/branding/public');
+        if (res.data) {
+          this.branding = { ...DEFAULT_BRANDING, ...res.data };
+          this.brandingLoaded = true;
+          if (this.branding.browserTitle) {
+            document.title = `${this.branding.hospitalShortName || this.branding.hospitalName} · ${this.branding.browserTitle}`;
+          }
+        }
+      } catch {
+        // fallback to defaults
+      }
+    },
+    async saveBranding(payload: Partial<BrandingConfig>) {
+      const res: any = await request.put('/branding', payload);
+      if (res.data) {
+        this.branding = { ...DEFAULT_BRANDING, ...res.data };
+        this.brandingLoaded = true;
+        if (this.branding.browserTitle) {
+          document.title = `${this.branding.hospitalShortName || this.branding.hospitalName} · ${this.branding.browserTitle}`;
+        }
+      }
+      return res;
     },
     addTab(path: string, title: string) {
       if (!path || path.startsWith('/login') || path.startsWith('/embed')) return;

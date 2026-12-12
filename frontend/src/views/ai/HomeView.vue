@@ -3,8 +3,23 @@
     <!-- Hero Section -->
     <section class="hero-panel">
       <div class="hero-copy">
+        <div class="hospital-banner-row">
+          <div class="hospital-emblem-pill">
+            <el-icon size="16"><OfficeBuilding /></el-icon>
+            <strong class="hospital-emblem-name">{{ appStore.branding.hospitalName }}</strong>
+            <span v-if="appStore.branding.campusSubtitle" class="hospital-campus-tag">
+              {{ appStore.branding.campusSubtitle }}
+            </span>
+          </div>
+          <el-tooltip content="修改首页与顶栏展示的医院机构名称" placement="top">
+            <el-button link type="primary" size="small" @click="router.push('/system/branding')">
+              <el-icon style="margin-right: 3px"><Setting /></el-icon>配置机构名称
+            </el-button>
+          </el-tooltip>
+        </div>
+
         <p class="welcome-copy">欢迎使用</p>
-        <h1 id="home-title">大病保险AI智能运营综合管理系统</h1>
+        <h1 id="home-title">{{ appStore.branding.systemTitle }}</h1>
         <div class="brand-chip">DRG-AI监管+运营协同 · 智慧医保</div>
         <p class="hero-description">
           让监管发现、画像定位、运营整改与结果回流形成同一条闭环链路，推动医保数据反哺临床学科建设与基金安全共治。
@@ -84,7 +99,7 @@
         <el-icon><Refresh /></el-icon>
         <span>数据回流 · 反哺下一轮监管发现</span>
         <span class="divider">|</span>
-        <span>医院端智慧 AI 医保监管 · AI智能监管 · 数据驱动决策 · 全流程风险防控</span>
+        <span>{{ appStore.branding.hospitalName }} · 智慧 AI 医保监管 · 数据驱动决策 · 全流程风险防控</span>
       </div>
     </section>
 
@@ -116,8 +131,10 @@
 
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
+import { useAppStore } from '@/stores/app';
 
 const router = useRouter();
+const appStore = useAppStore();
 
 const stages = [
   {
@@ -194,7 +211,41 @@ const stages = [
 }
 
 .hero-copy {
-  max-width: 620px;
+  max-width: 680px;
+}
+
+.hospital-banner-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.hospital-emblem-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #bfdbfe;
+  color: #0f3b78;
+  font-size: 13.5px;
+  box-shadow: 0 3px 10px rgba(21, 101, 192, 0.08);
+}
+
+.hospital-emblem-name {
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+.hospital-campus-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f6f9f;
+  padding-left: 8px;
+  border-left: 1px solid #cbd5e1;
 }
 
 .welcome-copy {

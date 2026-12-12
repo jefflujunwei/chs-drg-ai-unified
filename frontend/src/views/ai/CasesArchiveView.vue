@@ -5,7 +5,7 @@
       <div class="hero-left">
         <div class="hero-kicker">ELECTRONIC MEDICAL RECORD ARCHIVE</div>
         <h1>电子病历档案库 / 病历检索</h1>
-        <p>上海交通大学医学院附属新华医院 · 共归档 <strong>{{ total }}</strong> 份脱敏结构化住院病历</p>
+        <p>{{ appStore.branding.hospitalName }} · 共归档 <strong>{{ total }}</strong> 份脱敏结构化住院病历</p>
       </div>
       <div class="hero-right">
         <el-button type="primary" @click="router.push('/contest/cases/DZBL-7')">
@@ -130,8 +130,10 @@
 import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import request from '@/api/request';
+import { useAppStore } from '@/stores/app';
 
 const router = useRouter();
+const appStore = useAppStore();
 const loading = ref(false);
 const total = ref(0);
 const page = ref(1);
