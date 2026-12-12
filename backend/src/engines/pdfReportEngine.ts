@@ -5,6 +5,8 @@ import { env } from '../config/env';
 
 function findChineseFont(): string | null {
   const candidates = [
+    path.join(env.fontsDir, 'NotoSansSC-Regular.ttf'),
+    path.join(env.fontsDir, 'simhei.ttf'),
     'C:\\Windows\\Fonts\\simhei.ttf',
     'C:\\Windows\\Fonts\\msyh.ttc',
     'C:\\Windows\\Fonts\\simkai.ttf',
