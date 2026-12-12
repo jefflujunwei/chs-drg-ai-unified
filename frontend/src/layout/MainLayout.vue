@@ -106,11 +106,25 @@
             </el-button>
           </el-tooltip>
 
-          <el-breadcrumb separator="/">
+          <el-breadcrumb separator="/" class="header-crumb">
             <el-breadcrumb-item :to="{ path: '/index' }">首页</el-breadcrumb-item>
             <el-breadcrumb-item v-if="route.meta.module">{{ route.meta.module }}</el-breadcrumb-item>
             <el-breadcrumb-item v-if="route.path !== '/index'">{{ currentBreadcrumb }}</el-breadcrumb-item>
           </el-breadcrumb>
+
+          <!-- Top-Level Business Domain Focus Switcher -->
+          <div class="domain-switcher" aria-label="业务域聚焦切换">
+            <button
+              v-for="dom in domainTabs"
+              :key="dom.key"
+              type="button"
+              class="dom-pill"
+              :class="{ active: appStore.activeDomain === dom.key }"
+              @click="switchDomain(dom.key, dom.defaultPath)"
+            >
+              {{ dom.label }}
+            </button>
+          </div>
         </div>
 
         <div class="header-right">
@@ -123,14 +137,21 @@
           </el-tooltip>
 
           <div class="ai-header-triggers">
-            <el-button size="small" type="primary" round class="ai-pill hub" @click="router.push('/contest/home')">
-              <el-icon style="margin-right:4px"><Cpu /></el-icon> 智能中枢
-            </el-button>
+            <el-tooltip content="切换至统一应用门户墙" placement="bottom">
+              <el-button size="small" plain class="portal-pill" @click="router.push('/portal')">
+                <el-icon style="margin-right: 3px"><Grid /></el-icon> 门户
+              </el-button>
+            </el-tooltip>
+            <el-tooltip content="进入全屏 DRG 智能运营指挥大屏" placement="bottom">
+              <el-button size="small" plain class="screen-pill" @click="router.push('/bigscreen/drg-command')">
+                <el-icon style="margin-right: 3px"><DataBoard /></el-icon> 大屏
+              </el-button>
+            </el-tooltip>
             <el-button size="small" type="primary" round class="ai-pill nurse" @click="appStore.nurseDrawerOpen = true">
-              <span class="pill-dot">护</span> 小护助手
+              <span class="pill-dot">护</span> 小护
             </el-button>
             <el-button size="small" type="success" round class="ai-pill group" @click="appStore.grouperDrawerOpen = true">
-              <span class="pill-dot">组</span> 分组助手
+              <span class="pill-dot">组</span> 分组
             </el-button>
           </div>
 
@@ -149,7 +170,9 @@
                 <el-dropdown-item disabled>
                   {{ authStore.user?.username }}（{{ authStore.user?.roleName || authStore.user?.roleCode }}）
                 </el-dropdown-item>
-                <el-dropdown-item command="branding" divided>机构与品牌配置</el-dropdown-item>
+                <el-dropdown-item command="portal" divided>统一应用门户墙</el-dropdown-item>
+                <el-dropdown-item command="bigscreen">DRG 智能运营指挥大屏</el-dropdown-item>
+                <el-dropdown-item command="branding">机构与品牌配置</el-dropdown-item>
                 <el-dropdown-item command="home">监管运营闭环首页</el-dropdown-item>
                 <el-dropdown-item command="cockpit">DRG 支付运营驾驶舱</el-dropdown-item>
                 <el-dropdown-item command="panorama">AI 智能体指挥中枢</el-dropdown-item>
@@ -160,21 +183,34 @@
         </div>
       </header>
 
-      <!-- Multi-Tab Tags-View Bar -->
+      <!-- Multi-Tab Tags-View Bar with Converge Actions -->
       <nav class="tags-bar" aria-label="已打开页面标签">
-        <div
-          v-for="tab in appStore.visitedTabs"
-          :key="tab.path"
-          class="tag-item"
-          :class="{ active: route.path === tab.path }"
-          @click="router.push(tab.path)"
-        >
-          <span class="tag-dot" v-if="route.path === tab.path"></span>
-          <span>{{ tab.title }}</span>
-          <el-icon v-if="!tab.affix" class="tag-close" @click.stop="handleCloseTab(tab.path)">
-            <Close />
-          </el-icon>
+        <div class="tags-scroll">
+          <div
+            v-for="tab in appStore.visitedTabs"
+            :key="tab.path"
+            class="tag-item"
+            :class="{ active: route.path === tab.path }"
+            @click="router.push(tab.path)"
+          >
+            <span class="tag-dot" v-if="route.path === tab.path"></span>
+            <span>{{ tab.title }}</span>
+            <el-icon v-if="!tab.affix" class="tag-close" @click.stop="handleCloseTab(tab.path)">
+              <Close />
+            </el-icon>
+          </div>
         </div>
+        <el-dropdown v-if="appStore.visitedTabs.length > 1" trigger="click" @command="handleTagCmd">
+          <el-button link size="small" class="tags-more-btn">
+            页签管理 <el-icon><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="others">关闭其他标签</el-dropdown-item>
+              <el-dropdown-item command="all">关闭全部标签</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </nav>
 
       <!-- Active View -->
@@ -203,6 +239,28 @@ const appStore = useAppStore();
 const isDragging = ref(false);
 const activeMenu = computed(() => String(route.meta.activeMenu || route.path));
 
+const domainTabs: Array<{ key: 'all' | 'ai' | 'drg' | 'qc' | 'audit'; label: string; defaultPath?: string }> = [
+  { key: 'all', label: '全部模块' },
+  { key: 'ai', label: 'AI监管', defaultPath: '/index' },
+  { key: 'drg', label: 'DRG经营成本', defaultPath: '/drg-ops/cockpit' },
+  { key: 'qc', label: '双质控上报', defaultPath: '/setl-qc/audit' },
+  { key: 'audit', label: '智能审核', defaultPath: '/smart-audit/realtime' },
+];
+
+const domainDirMap: Record<string, string[]> = {
+  ai: ['M0'],
+  drg: ['M1'],
+  qc: ['M2', 'M3', 'M4'],
+  audit: ['M5'],
+};
+
+function switchDomain(key: 'all' | 'ai' | 'drg' | 'qc' | 'audit', defaultPath?: string) {
+  appStore.setActiveDomain(key);
+  if (defaultPath && route.path !== defaultPath) {
+    router.push(defaultPath);
+  }
+}
+
 const currentBreadcrumb = computed(() => {
   const base = String(route.meta.title || '');
   if (route.params.caseId) return `${base} / ${route.params.caseId}`;
@@ -212,7 +270,13 @@ const currentBreadcrumb = computed(() => {
 
 const menuTree = computed(() => {
   const menus = authStore.menus || [];
-  const dirs = menus.filter((m) => m.menu_type === 'dir').sort((a, b) => a.sort_order - b.sort_order);
+  let dirs = menus.filter((m) => m.menu_type === 'dir').sort((a, b) => a.sort_order - b.sort_order);
+  const dom = appStore.activeDomain;
+  if (dom !== 'all' && domainDirMap[dom]) {
+    const allowed = new Set([...domainDirMap[dom], 'M6']);
+    const filtered = dirs.filter((d) => allowed.has(d.id));
+    if (filtered.length > 0) dirs = filtered;
+  }
   return dirs
     .map((d) => ({
       ...d,
@@ -222,6 +286,9 @@ const menuTree = computed(() => {
 });
 
 const defaultOpenGroups = computed(() => {
+  if (appStore.activeDomain !== 'all' && domainDirMap[appStore.activeDomain]) {
+    return domainDirMap[appStore.activeDomain];
+  }
   const active = activeMenu.value;
   const matched = menuTree.value.find((d) => d.children.some((c) => c.path === active));
   return matched ? [matched.id] : ['M0', 'M1'];
@@ -263,8 +330,19 @@ function handleCloseTab(path: string) {
   }
 }
 
+function handleTagCmd(cmd: string) {
+  if (cmd === 'others') {
+    appStore.closeOtherTabs(route.path);
+  } else if (cmd === 'all') {
+    const target = appStore.closeAllTabs();
+    if (route.path !== target) router.push(target);
+  }
+}
+
 function handleUserCmd(cmd: string) {
-  if (cmd === 'branding') router.push('/system/branding');
+  if (cmd === 'portal') router.push('/portal');
+  else if (cmd === 'bigscreen') router.push('/bigscreen/drg-command');
+  else if (cmd === 'branding') router.push('/system/branding');
   else if (cmd === 'home') router.push('/index');
   else if (cmd === 'cockpit') router.push('/drg-ops/cockpit');
   else if (cmd === 'panorama') router.push('/contest/home');
@@ -463,8 +541,64 @@ onBeforeUnmount(() => {
 .header-left {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
+  overflow: hidden;
+}
+
+.header-crumb {
+  white-space: nowrap;
+  display: none;
+}
+@media (min-width: 1460px) {
+  .header-crumb {
+    display: inline-flex;
+    margin-right: 6px;
+  }
+}
+
+.domain-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #f1f6fd;
+  border: 1px solid #dbe7f6;
+  padding: 3px;
+  border-radius: 999px;
+}
+
+.dom-pill {
+  border: none;
+  background: transparent;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+.dom-pill:hover {
+  color: #1d4ed8;
+}
+.dom-pill.active {
+  background: linear-gradient(90deg, #0f6f9f, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+}
+
+.portal-pill {
+  border-color: #93c5fd;
+  color: #0f3b78;
+  font-weight: 600;
+  padding: 0 9px;
+}
+.screen-pill {
+  border-color: #818cf8;
+  color: #3730a3;
+  font-weight: 600;
+  padding: 0 9px;
 }
 
 .collapse-btn {
@@ -565,11 +699,26 @@ onBeforeUnmount(() => {
   padding: 0 16px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  overflow-x: auto;
+  justify-content: space-between;
+  gap: 10px;
   position: sticky;
   top: 54px;
   z-index: 25;
+}
+
+.tags-scroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+}
+
+.tags-more-btn {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #475569;
 }
 
 .tag-item {

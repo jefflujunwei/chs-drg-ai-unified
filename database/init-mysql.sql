@@ -1,6 +1,6 @@
 -- ============================================================================
--- CHS-DRG 支付管理与 AI 智能监管运营协同一体化平台 V2.0
--- 独立 MySQL 8.4.5 完整初始化建库建表脚本（DRG 支付 46 表 + AI 协同 24 表 = 70 张表）
+-- CHS-DRG 支付管理与 AI 智能监管运营协同一体化平台 V2.1
+-- 独立 MySQL 8.4.5 完整初始化建库建表脚本（DRG 支付 46 表 + AI 协同 24 表 + P0 精益运营成本 5 表 = 75 张表）
 -- 兼容万达信息医保支付方式改革与智能审核一体化接口规范 V3.0 与上海 DRG 2.0 引擎
 -- ============================================================================
 
@@ -1218,7 +1218,155 @@ CREATE TABLE IF NOT EXISTS ai_generated_reports (
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ============================
--- 第三部分：全库业务查询索引
+-- 第三部分：DRG 全成本核算 / 耗材控费 / 重点病种 / 采集配置扩展表 (5 张)
+-- ============================
+
+CREATE TABLE IF NOT EXISTS drg_cost_accounting (
+    id VARCHAR(64) PRIMARY KEY,
+    year_tag VARCHAR(8) NOT NULL DEFAULT '2026',
+    month_tag VARCHAR(16) NOT NULL,
+    campus_code VARCHAR(32) NOT NULL,
+    campus_name VARCHAR(64) NOT NULL,
+    insutype VARCHAR(16) NOT NULL DEFAULT '310',
+    dept_code VARCHAR(32) NOT NULL,
+    dept_name VARCHAR(100) NOT NULL,
+    med_group_code VARCHAR(32) NOT NULL,
+    med_group_name VARCHAR(100) NOT NULL,
+    drg_code VARCHAR(16) NOT NULL,
+    drg_name VARCHAR(200) NOT NULL,
+    mdc_code VARCHAR(16) NOT NULL,
+    rw DECIMAL(10,4) NOT NULL DEFAULT 1,
+    case_count INT NOT NULL DEFAULT 1,
+    total_fee DECIMAL(14,2) NOT NULL DEFAULT 0,
+    drg_income DECIMAL(14,2) NOT NULL DEFAULT 0,
+    income_surplus DECIMAL(14,2) NOT NULL DEFAULT 0,
+    personnel_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    drug_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    single_list_drug_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    tcm_herb_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    chargeable_consumable_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    non_chargeable_consumable_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    depreciation_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    intangible_amort_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    risk_fund_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    other_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    fiscal_subsidy DECIMAL(14,2) NOT NULL DEFAULT 0,
+    total_full_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+    cost_profit DECIMAL(14,2) NOT NULL DEFAULT 0,
+    cost_profit_rate DECIMAL(8,2) NOT NULL DEFAULT 0,
+    updated_at VARCHAR(32) NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS drg_consumable_usage (
+    id VARCHAR(64) PRIMARY KEY,
+    year_tag VARCHAR(8) NOT NULL DEFAULT '2026',
+    campus_code VARCHAR(32) NOT NULL,
+    campus_name VARCHAR(64) NOT NULL,
+    dept_code VARCHAR(32) NOT NULL,
+    dept_name VARCHAR(100) NOT NULL,
+    med_group_code VARCHAR(32) NOT NULL,
+    med_group_name VARCHAR(100) NOT NULL,
+    drg_code VARCHAR(16) NOT NULL,
+    drg_name VARCHAR(200) NOT NULL,
+    cat_code VARCHAR(16) NOT NULL,
+    cat_name VARCHAR(80) NOT NULL,
+    item_code VARCHAR(64) NOT NULL,
+    item_name VARCHAR(200) NOT NULL,
+    spec VARCHAR(100) NOT NULL,
+    grade VARCHAR(32) NOT NULL DEFAULT '高值耗材',
+    case_count INT NOT NULL DEFAULT 1,
+    total_qty DECIMAL(12,2) NOT NULL DEFAULT 1,
+    prev_year_qty DECIMAL(12,2) NOT NULL DEFAULT 0,
+    is_new_this_year TINYINT NOT NULL DEFAULT 0,
+    unit_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+    total_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+    prev_year_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+    avg_per_case DECIMAL(12,2) NOT NULL DEFAULT 0,
+    std_benchmark DECIMAL(12,2) NOT NULL DEFAULT 0,
+    updated_at VARCHAR(32) NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS drg_key_disease_budget (
+    id VARCHAR(64) PRIMARY KEY,
+    year_tag VARCHAR(8) NOT NULL DEFAULT '2026',
+    campus_code VARCHAR(32) NOT NULL,
+    campus_name VARCHAR(64) NOT NULL,
+    dept_code VARCHAR(32) NOT NULL,
+    dept_name VARCHAR(100) NOT NULL,
+    drg_code VARCHAR(16) NOT NULL,
+    drg_name VARCHAR(200) NOT NULL,
+    group_type VARCHAR(24) NOT NULL DEFAULT 'surgical',
+    case_count INT NOT NULL DEFAULT 0,
+    prev_case_count INT NOT NULL DEFAULT 0,
+    budget_avg_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    actual_avg_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    benchmark_avg_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    prev_year_avg_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    yoy_pct DECIMAL(8,2) NOT NULL DEFAULT 0,
+    budget_drug_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    actual_drug_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    actual_negotiated_drug_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    budget_consumable_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    actual_consumable_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    actual_exam_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    actual_labor_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    std_pay_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    pay_rate DECIMAL(8,2) NOT NULL DEFAULT 100,
+    pay_rate_ex_neg DECIMAL(8,2) NOT NULL DEFAULT 100,
+    surplus DECIMAL(14,2) NOT NULL DEFAULT 0,
+    surplus_ex_neg DECIMAL(14,2) NOT NULL DEFAULT 0,
+    over_budget_ratio DECIMAL(8,2) NOT NULL DEFAULT 0,
+    source_tag VARCHAR(64) NOT NULL DEFAULT '院级年度重点控费',
+    updated_at VARCHAR(32) NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS drg_inapplicable_case (
+    id VARCHAR(64) PRIMARY KEY,
+    setl_id VARCHAR(64) NOT NULL,
+    medcasno VARCHAR(40) NOT NULL,
+    psn_name VARCHAR(64) NOT NULL,
+    gend VARCHAR(8) NOT NULL,
+    age INT NOT NULL,
+    campus_code VARCHAR(32) NOT NULL,
+    campus_name VARCHAR(64) NOT NULL,
+    dept_code VARCHAR(32) NOT NULL,
+    dept_name VARCHAR(100) NOT NULL,
+    med_group_name VARCHAR(100) NOT NULL,
+    doctor_name VARCHAR(64) NOT NULL,
+    insutype VARCHAR(16) NOT NULL DEFAULT '310',
+    adm_time VARCHAR(32) NOT NULL,
+    dscg_time VARCHAR(32) NOT NULL,
+    act_ipt_days INT NOT NULL DEFAULT 65,
+    main_diag_code VARCHAR(32) NOT NULL,
+    main_diag_name VARCHAR(200) NOT NULL,
+    main_oper_code VARCHAR(32) DEFAULT '',
+    main_oper_name VARCHAR(200) DEFAULT '',
+    total_fee DECIMAL(14,2) NOT NULL DEFAULT 0,
+    fund_pay DECIMAL(14,2) NOT NULL DEFAULT 0,
+    drug_fee DECIMAL(14,2) NOT NULL DEFAULT 0,
+    consumable_fee DECIMAL(14,2) NOT NULL DEFAULT 0,
+    exclude_category VARCHAR(64) NOT NULL,
+    exclude_reason VARCHAR(255) NOT NULL,
+    created_at VARCHAR(32) NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS setl_collect_rule (
+    id VARCHAR(64) PRIMARY KEY,
+    rule_name VARCHAR(128) NOT NULL,
+    visit_type VARCHAR(32) NOT NULL,
+    insutype_name VARCHAR(64) NOT NULL,
+    campus_code VARCHAR(32) NOT NULL DEFAULT 'ALL',
+    freq_per_day INT NOT NULL DEFAULT 2,
+    collect_mode VARCHAR(16) NOT NULL DEFAULT 'auto',
+    cron_expr VARCHAR(64) NOT NULL DEFAULT '0 0 8,20 * * ?',
+    enabled TINYINT NOT NULL DEFAULT 1,
+    last_run_at VARCHAR(32),
+    remark VARCHAR(255) DEFAULT '',
+    updated_at VARCHAR(32) NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ============================
+-- 第四部分：全库业务查询索引
 -- ============================
 CREATE INDEX idx_case_dept ON case_record (dscg_dept_code);
 CREATE INDEX idx_case_drg ON case_record (drg_code);
@@ -1241,5 +1389,11 @@ CREATE INDEX idx_ai_run_log_agent ON ai_agent_run_logs (agent_code, created_at);
 CREATE INDEX idx_ai_innov_icd ON ai_catalog_innovation_drugs (icd_prefix);
 CREATE INDEX idx_ai_cons_icd ON ai_catalog_consumables (icd_prefix);
 CREATE INDEX idx_ai_neg_icd ON ai_catalog_negotiated_drugs (icd_prefix);
+CREATE INDEX idx_cost_ym_dept ON drg_cost_accounting (year_tag, month_tag, dept_code);
+CREATE INDEX idx_cost_drg ON drg_cost_accounting (drg_code, campus_code);
+CREATE INDEX idx_cons_cat_dept ON drg_consumable_usage (cat_code, dept_code);
+CREATE INDEX idx_cons_new ON drg_consumable_usage (is_new_this_year, campus_code);
+CREATE INDEX idx_key_dis_drg ON drg_key_disease_budget (drg_code, campus_code);
+CREATE INDEX idx_inapp_dept ON drg_inapplicable_case (dept_code, exclude_category);
 
 SET FOREIGN_KEY_CHECKS = 1;

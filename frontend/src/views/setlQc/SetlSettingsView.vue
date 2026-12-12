@@ -94,8 +94,75 @@
             </el-table-column>
           </el-table>
         </el-tab-pane>
+
+        <!-- Tab 3 (P0): 数据采集规则配置 (兼容正式演示平台 zkxt2/cjgzpz) -->
+        <el-tab-pane label="数据采集规则配置" name="collect">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px">
+            <span style="font-size: 12.5px; color: #475569">配置住院/急诊/日间医保结算清单与病案首页的增量抽取频次与自动/手动采集模式</span>
+            <el-button type="primary" size="small" @click="collectDialog = true">+ 新增采集规则</el-button>
+          </div>
+          <el-table :data="collectRules" border size="small">
+            <el-table-column prop="rule_name" label="规则名称" min-width="200" />
+            <el-table-column prop="visit_type" label="就诊类型" width="95" />
+            <el-table-column prop="insutype_name" label="险种类型" width="135" />
+            <el-table-column prop="campus_code" label="院区范围" width="95" />
+            <el-table-column label="采集频率" width="100">
+              <template #default="{ row }">{{ row.freq_per_day }} 次/天</template>
+            </el-table-column>
+            <el-table-column label="采集方式" width="95">
+              <template #default="{ row }">
+                <el-tag :type="row.collect_mode === 'auto' ? 'success' : 'warning'" size="small">
+                  {{ row.collect_mode === 'auto' ? '自动采集' : '手动触发' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="cron_expr" label="调度表达式" width="155" />
+            <el-table-column label="状态" width="80" align="center">
+              <template #default="{ row }">
+                <el-switch :model-value="Number(row.enabled) === 1" @change="(v: any) => toggleCollect(row, Boolean(v))" />
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="80" align="center">
+              <template #default="{ row }">
+                <el-button link type="danger" size="small" @click="removeCollect(row.id)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
       </el-tabs>
     </div>
+
+    <el-dialog v-model="collectDialog" title="新增数据采集规则" width="460px">
+      <el-form label-width="110px" size="small">
+        <el-form-item label="规则名称"><el-input v-model="newCollect.rule_name" placeholder="如：住院职工医保清单定时采集" /></el-form-item>
+        <el-form-item label="就诊类型">
+          <el-select v-model="newCollect.visit_type" style="width: 100%">
+            <el-option label="住院" value="住院" />
+            <el-option label="急诊/日间" value="急诊/日间" />
+            <el-option label="门诊大病" value="门诊大病" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="险种类型"><el-input v-model="newCollect.insutype_name" /></el-form-item>
+        <el-form-item label="院区范围">
+          <el-select v-model="newCollect.campus_code" style="width: 100%">
+            <el-option label="全院 (ALL)" value="ALL" />
+            <el-option label="杨浦院区" value="YANGPU" />
+            <el-option label="嘉定院区" value="JIADING" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="采集频率(次/天)"><el-input-number v-model="newCollect.freq_per_day" :min="1" :max="24" /></el-form-item>
+        <el-form-item label="采集方式">
+          <el-radio-group v-model="newCollect.collect_mode">
+            <el-radio-button value="auto">自动采集</el-radio-button>
+            <el-radio-button value="manual">手动触发</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="collectDialog = false">取消</el-button>
+        <el-button type="primary" @click="createCollect">保存规则</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="autoRuleDialog" title="新增自动审核通过校验条件" width="480px">
       <el-form label-width="130px" size="small">
@@ -126,6 +193,9 @@ const selectedIds = ref<string[]>([]);
 const nodes = ref<any[]>([]);
 const autoRules = ref<any[]>([]);
 const autoRuleDialog = ref(false);
+const collectRules = ref<any[]>([]);
+const collectDialog = ref(false);
+const newCollect = reactive({ rule_name: '', visit_type: '住院', insutype_name: '职工医保 (310)', campus_code: 'ALL', freq_per_day: 2, collect_mode: 'auto', cron_expr: '0 0 8,20 * * ?' });
 const newAutoRule = reactive({
   rule_name: '',
   max_major_issues: 0,
@@ -186,7 +256,36 @@ async function createAutoRule() {
   await loadWorkflow();
 }
 
+async function loadCollectRules() {
+  const resp = await api.get('/api/setl-qc/settings/collect-rules');
+  collectRules.value = resp.data.data || [];
+}
+
+async function createCollect() {
+  if (!newCollect.rule_name.trim()) {
+    ElMessage.warning('请输入采集规则名称');
+    return;
+  }
+  await api.post('/api/setl-qc/settings/collect-rules', newCollect);
+  ElMessage.success('数据采集规则已新增');
+  collectDialog.value = false;
+  newCollect.rule_name = '';
+  await loadCollectRules();
+}
+
+async function toggleCollect(row: any, enabled: boolean) {
+  await api.put(`/api/setl-qc/settings/collect-rules/${row.id}`, { enabled: enabled ? 1 : 0 });
+  row.enabled = enabled ? 1 : 0;
+  ElMessage.success('采集规则状态已更新');
+}
+
+async function removeCollect(id: string) {
+  await api.delete(`/api/setl-qc/settings/collect-rules/${id}`);
+  ElMessage.success('采集规则已删除');
+  await loadCollectRules();
+}
+
 onMounted(async () => {
-  await Promise.all([loadRules(), loadWorkflow()]);
+  await Promise.all([loadRules(), loadWorkflow(), loadCollectRules()]);
 });
 </script>

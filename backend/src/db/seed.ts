@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { DbAdapter, toJson, nowStr } from './adapter';
 import { ensureSchema } from './schema';
 import { seedAiDatabase } from './aiSeed';
+import { seedP0Database } from './p0Seed';
 import {
   SEED_CAMPUSES,
   SEED_DEPTS,
@@ -102,18 +103,29 @@ export async function seedDatabase(db: DbAdapter, force = false): Promise<void> 
   await ensureSchema(db);
   const existing = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM sys_user');
   if (!force && existing && Number(existing.cnt) > 0) {
-    // Idempotent upgrade: ensure M6_3 (机构与品牌配置) menu exists on already-seeded DBs
-    const hasBrandingMenu = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM sys_menu WHERE id = ?', ['M6_3']);
-    if (!hasBrandingMenu || Number(hasBrandingMenu.cnt) === 0) {
-      await db.execute(
-        `INSERT INTO sys_menu (id,parent_id,code,name,path,icon,menu_type,perm_code,module_key,sort_order,visible,status)
-         VALUES ('M6_3','M6','sys_branding','机构与品牌配置','/system/branding','OfficeBuilding','menu','sys:branding','system',63,1,1)`
-      );
-      for (const roleId of ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG']) {
-        await db.execute(`INSERT INTO sys_role_menu (id,role_id,menu_id) VALUES (?,?,?)`, [`RM_BR_${roleId}`, roleId, 'M6_3']);
+    // Idempotent upgrade: ensure newer menus exist on already-seeded DBs (M6_3 + P0 M1_10..M1_13)
+    const upgradeMenus = [
+      { id: 'M6_3', parent: 'M6', code: 'sys_branding', name: '机构与品牌配置', path: '/system/branding', icon: 'OfficeBuilding', perm: 'sys:branding', mod: 'system', sort: 63, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG'] },
+      { id: 'M1_10', parent: 'M1', code: 'drg_cost', name: 'DRG全成本核算与分组器', path: '/drg-ops/cost-accounting', icon: 'Coin', perm: 'drg:cost', mod: 'drg_ops', sort: 20, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
+      { id: 'M1_11', parent: 'M1', code: 'drg_consumables', name: 'DRG耗材精细化分析', path: '/drg-ops/consumables', icon: 'Box', perm: 'drg:consumables', mod: 'drg_ops', sort: 21, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
+      { id: 'M1_12', parent: 'M1', code: 'drg_key_diseases', name: '年度重点病种预算管理', path: '/drg-ops/key-diseases', icon: 'TrendCharts', perm: 'drg:key_diseases', mod: 'drg_ops', sort: 22, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
+      { id: 'M1_13', parent: 'M1', code: 'drg_bigscreen', name: 'DRG智能运营指挥大屏', path: '/bigscreen/drg-command', icon: 'DataBoard', perm: 'drg:bigscreen', mod: 'drg_ops', sort: 23, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
+    ];
+    for (const um of upgradeMenus) {
+      const has = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM sys_menu WHERE id = ?', [um.id]);
+      if (!has || Number(has.cnt) === 0) {
+        await db.execute(
+          `INSERT INTO sys_menu (id,parent_id,code,name,path,icon,menu_type,perm_code,module_key,sort_order,visible,status)
+           VALUES (?,?,?,?,?,?,'menu',?,?,?,1,1)`,
+          [um.id, um.parent, um.code, um.name, um.path, um.icon, um.perm, um.mod, um.sort]
+        );
+        for (const roleId of um.roles) {
+          await db.execute(`INSERT INTO sys_role_menu (id,role_id,menu_id) VALUES (?,?,?)`, [`RM_UP_${um.id}_${roleId}`, roleId, um.id]);
+        }
       }
     }
     await seedAiDatabase(db, false);
+    await seedP0Database(db, false);
     console.log('[Seed] Database already seeded, skipping.');
     return;
   }
@@ -894,5 +906,6 @@ export async function seedDatabase(db: DbAdapter, force = false): Promise<void> 
   });
 
   await seedAiDatabase(db, force);
-  console.log('[Seed] Seeded full unified DRG Payment + AI Synergy simulation dataset successfully.');
+  await seedP0Database(db, force);
+  console.log('[Seed] Seeded full unified DRG Payment + AI Synergy + P0 Cost/Consumable simulation dataset successfully.');
 }

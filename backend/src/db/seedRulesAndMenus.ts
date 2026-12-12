@@ -37,6 +37,10 @@ export const SEED_MENUS = [
   { id: 'M1_7', parent_id: 'M1', code: 'drg_query', name: '综合查询与下载', path: '/drg-ops/query', icon: 'Search', menu_type: 'menu', perm_code: 'drg:query', module_key: 'drg_ops', sort_order: 17 },
   { id: 'M1_8', parent_id: 'M1', code: 'drg_settle', name: '医保结算导入与核对', path: '/drg-ops/settlement', icon: 'Wallet', menu_type: 'menu', perm_code: 'drg:settlement', module_key: 'drg_ops', sort_order: 18 },
   { id: 'M1_9', parent_id: 'M1', code: 'drg_policy', name: '本地政策适配', path: '/drg-ops/policies', icon: 'Setting', menu_type: 'menu', perm_code: 'drg:policy', module_key: 'drg_ops', sort_order: 19 },
+  { id: 'M1_10', parent_id: 'M1', code: 'drg_cost', name: 'DRG全成本核算与分组器', path: '/drg-ops/cost-accounting', icon: 'Coin', menu_type: 'menu', perm_code: 'drg:cost', module_key: 'drg_ops', sort_order: 20 },
+  { id: 'M1_11', parent_id: 'M1', code: 'drg_consumables', name: 'DRG耗材精细化分析', path: '/drg-ops/consumables', icon: 'Box', menu_type: 'menu', perm_code: 'drg:consumables', module_key: 'drg_ops', sort_order: 21 },
+  { id: 'M1_12', parent_id: 'M1', code: 'drg_key_diseases', name: '年度重点病种预算管理', path: '/drg-ops/key-diseases', icon: 'TrendCharts', menu_type: 'menu', perm_code: 'drg:key_diseases', module_key: 'drg_ops', sort_order: 22 },
+  { id: 'M1_13', parent_id: 'M1', code: 'drg_bigscreen', name: 'DRG智能运营指挥大屏', path: '/bigscreen/drg-command', icon: 'DataBoard', menu_type: 'menu', perm_code: 'drg:bigscreen', module_key: 'drg_ops', sort_order: 23 },
 
   // Module 2: 病案首页质控系统
   { id: 'M2', parent_id: null, code: 'emr_qc', name: '病案首页质控系统', path: '/emr-qc', icon: 'DocumentChecked', menu_type: 'dir', perm_code: 'emr:qc', module_key: 'emr_qc', sort_order: 20 },

@@ -6,6 +6,8 @@ import { useAuthStore } from '../stores/auth';
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'Login', component: () => import('../views/LoginView.vue'), meta: { public: true, title: '系统登录' } },
   { path: '/embed/drg-prior', name: 'WandaPriorEmbed', component: () => import('../views/embed/WandaPriorEmbedView.vue'), meta: { public: true, title: 'DRG事前预警与质控嵌入页' } },
+  { path: '/portal', name: 'UnifiedPortal', component: () => import('../views/PortalView.vue'), meta: { title: '统一应用门户' } },
+  { path: '/bigscreen/drg-command', name: 'DrgCommandScreen', component: () => import('../views/bigscreen/DrgCommandScreenView.vue'), meta: { title: 'DRG智能运营指挥大屏' } },
   {
     path: '/',
     component: MainLayout,
@@ -42,6 +44,9 @@ const routes: RouteRecordRaw[] = [
       { path: 'drg-ops/query', name: 'DrgQuery', component: () => import('../views/drgOps/ComprehensiveQueryView.vue'), meta: { title: '综合查询与下载', module: 'DRG运营分析管理' } },
       { path: 'drg-ops/settlement', name: 'DrgSettlement', component: () => import('../views/drgOps/SettlementManageView.vue'), meta: { title: '医保结算导入与核对', module: 'DRG运营分析管理' } },
       { path: 'drg-ops/policies', name: 'DrgPolicies', component: () => import('../views/drgOps/LocalPolicyView.vue'), meta: { title: '本地政策适配', module: 'DRG运营分析管理' } },
+      { path: 'drg-ops/cost-accounting', name: 'DrgCostAccounting', component: () => import('../views/drgOps/CostAccountingView.vue'), meta: { title: 'DRG全成本核算与分组器', module: 'DRG运营分析管理' } },
+      { path: 'drg-ops/consumables', name: 'DrgConsumables', component: () => import('../views/drgOps/ConsumableAnalysisView.vue'), meta: { title: 'DRG耗材精细化分析', module: 'DRG运营分析管理' } },
+      { path: 'drg-ops/key-diseases', name: 'DrgKeyDiseases', component: () => import('../views/drgOps/KeyDiseaseBudgetView.vue'), meta: { title: '年度重点病种预算管理', module: 'DRG运营分析管理' } },
 
       // Module 2: 病案首页质控系统
       { path: 'emr-qc/embed', name: 'EmrEmbed', component: () => import('../views/emrQc/EmrEmbedView.vue'), meta: { title: '第三方嵌入实时质控', module: '病案首页质控系统' } },

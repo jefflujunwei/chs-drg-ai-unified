@@ -146,6 +146,7 @@ const authStore = useAuthStore();
 const loginTitle = ref('基于 AI 数智技术的\nDRG支付与智能监管协同平台');
 const hospitalName = ref('中国人民解放军海军军医大学第三附属医院');
 const footerContent = ref('Copyright © 2025-2026 中国人民解放军海军军医大学第三附属医院 · CHS-DRG 支付管理与AI智能监管运营协同一体化平台. All Rights Reserved.');
+const defaultEntry = ref('/index');
 const loading = ref(false);
 
 const form = reactive({
@@ -166,6 +167,7 @@ async function fetchBranding() {
     if (res.data?.loginTitle) loginTitle.value = res.data.loginTitle;
     if (res.data?.hospitalName) hospitalName.value = res.data.hospitalName;
     if (res.data?.footerContent) footerContent.value = res.data.footerContent;
+    if (res.data?.defaultEntry) defaultEntry.value = res.data.defaultEntry;
     if (res.data?.browserTitle) document.title = res.data.browserTitle;
   } catch {
     // keep default
@@ -186,8 +188,9 @@ async function handleLogin() {
       localStorage.removeItem('chs_saved_user');
     }
     ElMessage.success('登录成功，欢迎进入 CHS-DRG 支付管理与 AI 智能监管协同平台');
-    const redirect = String(route.query.redirect || '/index');
-    router.replace(redirect.startsWith('/login') ? '/index' : redirect);
+    const qRedirect = route.query.redirect ? String(route.query.redirect) : '';
+    const target = qRedirect && !qRedirect.startsWith('/login') ? qRedirect : defaultEntry.value || '/index';
+    router.replace(target);
   } finally {
     loading.value = false;
   }

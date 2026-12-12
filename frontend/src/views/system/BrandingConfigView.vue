@@ -63,6 +63,12 @@
           <el-form-item label="底部版权文案">
             <el-input v-model="form.footerContent" type="textarea" :rows="2" />
           </el-form-item>
+          <el-form-item label="登录后默认进入页">
+            <el-radio-group v-model="form.defaultEntry">
+              <el-radio-button value="/index">闭环工作台首页 (/index)</el-radio-button>
+              <el-radio-button value="/portal">统一应用门户墙 (/portal)</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
         </el-form>
       </div>
 
@@ -136,6 +142,7 @@ const form = reactive({
   browserTitle: '',
   sidebarTitle: '',
   sidebarSubTitle: '',
+  defaultEntry: '/index' as '/index' | '/portal',
   footerContent: '',
 });
 

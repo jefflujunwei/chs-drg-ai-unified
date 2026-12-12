@@ -9,6 +9,7 @@ import { env } from './config/env';
 import drgAuthRoutes from './modules/auth/routes';
 import dictRoutes from './modules/dict/routes';
 import drgOpsRoutes, { handleWandaPriorApi } from './modules/drgOps/routes';
+import p0DrgRoutes from './modules/drgOps/p0Routes';
 import emrQcRoutes from './modules/emrQc/routes';
 import setlQcRoutes from './modules/setlQc/routes';
 import setlUploadRoutes from './modules/setlUpload/routes';
@@ -39,7 +40,7 @@ export function createApp() {
       code: 200,
       status: 'ok',
       software: 'CHS-DRG 支付管理与 AI 智能监管运营协同一体化平台',
-      version: 'V2.0',
+      version: 'V2.1',
       dbType: env.dbType,
       mysqlDatabase: env.dbType === 'mysql' ? env.mysql.database : undefined,
       redisEnabled: env.redis.enabled,
@@ -54,6 +55,7 @@ export function createApp() {
   // Part 1: DRG Payment Management APIs (/api/*)
   app.use('/api/auth', drgAuthRoutes);
   app.use('/api/dict', dictRoutes);
+  app.use('/api/drg/p0', p0DrgRoutes);
   app.use('/api/drg', drgOpsRoutes);
   app.use('/api/emr-qc', emrQcRoutes);
   app.use('/api/setl-qc', setlQcRoutes);

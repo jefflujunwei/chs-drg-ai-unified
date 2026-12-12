@@ -15,6 +15,7 @@ export const DEFAULT_BRANDING = {
   browserTitle: 'CHS-DRG 支付管理与AI智能监管运营协同一体化平台',
   sidebarTitle: 'CHS-DRG · AI协同',
   sidebarSubTitle: '海军军医大学第三附属医院',
+  defaultEntry: '/index',
   footerContent:
     'Copyright © 2025-2026 中国人民解放军海军军医大学第三附属医院 · CHS-DRG 支付管理与AI智能监管运营协同一体化平台. All Rights Reserved.',
 };
@@ -87,6 +88,7 @@ router.put('/branding', requireAuth, async (req, res, next) => {
       browserTitle: String(b.browserTitle ?? prev.browserTitle).trim() || DEFAULT_BRANDING.browserTitle,
       sidebarTitle: String(b.sidebarTitle ?? prev.sidebarTitle).trim() || DEFAULT_BRANDING.sidebarTitle,
       sidebarSubTitle: String(b.sidebarSubTitle ?? prev.sidebarSubTitle).trim(),
+      defaultEntry: b.defaultEntry === '/portal' ? '/portal' : '/index',
       footerContent: String(b.footerContent ?? prev.footerContent).trim() || DEFAULT_BRANDING.footerContent,
     };
     const now = nowStr();

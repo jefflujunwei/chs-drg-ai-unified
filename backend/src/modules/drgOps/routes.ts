@@ -556,12 +556,33 @@ router.get('/analytics/cockpit', requireAuth, async (req, res, next) => {
   try {
     const db = getDb();
     const year = String(req.query.year || '2026');
+    const campusCode = String(req.query.campusCode || 'all');
+    const insutype = String(req.query.insutype || 'all');
     const caseTypeFilter = req.query.caseType ? String(req.query.caseType) : null;
     const rwBinsRaw = req.query.rwBins ? String(req.query.rwBins) : '0,1,2,3,5';
     const rwBounds = rwBinsRaw.split(',').map(Number).filter((n) => !Number.isNaN(n)).sort((a, b) => a - b);
 
-    const casesCur = await db.query<any>('SELECT * FROM case_record WHERE year_tag = ?', [year]);
-    const casesPrev = await db.query<any>('SELECT * FROM case_record WHERE year_tag = ?', [String(Number(year) - 1)]);
+    const curWhere: string[] = ['year_tag = ?'];
+    const curParams: any[] = [year];
+    const prevWhere: string[] = ['year_tag = ?'];
+    const prevParams: any[] = [String(Number(year) - 1)];
+    if (campusCode && campusCode !== 'all') {
+      curWhere.push('campus_code = ?'); curParams.push(campusCode);
+      prevWhere.push('campus_code = ?'); prevParams.push(campusCode);
+    }
+    if (insutype && insutype !== 'all') {
+      curWhere.push('insutype = ?'); curParams.push(insutype);
+      prevWhere.push('insutype = ?'); prevParams.push(insutype);
+    }
+
+    const casesCur = await db.query<any>(`SELECT * FROM case_record WHERE ${curWhere.join(' AND ')}`, curParams);
+    const casesPrev = await db.query<any>(`SELECT * FROM case_record WHERE ${prevWhere.join(' AND ')}`, prevParams);
+    const inappRow = await db.queryOne<any>(
+      campusCode && campusCode !== 'all'
+        ? 'SELECT COUNT(*) AS cnt, COALESCE(SUM(total_fee),0) AS fee FROM drg_inapplicable_case WHERE campus_code = ?'
+        : 'SELECT COUNT(*) AS cnt, COALESCE(SUM(total_fee),0) AS fee FROM drg_inapplicable_case',
+      campusCode && campusCode !== 'all' ? [campusCode] : []
+    ).catch(() => ({ cnt: 0, fee: 0 }));
     const filtered = caseTypeFilter && caseTypeFilter !== 'all' ? casesCur.filter((c) => c.case_type === caseTypeFilter) : casesCur;
 
     const totalCases = casesCur.length;
@@ -658,11 +679,26 @@ router.get('/analytics/cockpit', requireAuth, async (req, res, next) => {
       });
     }
 
+    const estFundPay = round2(casesCur.reduce((s, c) => s + Number(c.drg_pay_amt || 0), 0));
+    const actualFundPay = round2(totalFeeSum * 0.68);
+    const negDrugSum = round2(casesCur.reduce((s, c) => s + Number(c.drug_fee || 0) * 0.18, 0));
+    const payRate = totalFeeSum > 0 ? round2((estFundPay / totalFeeSum) * 100) : 100;
+    const payRateExNeg = totalFeeSum - negDrugSum > 0 ? round2((estFundPay / (totalFeeSum - negDrugSum)) * 100) : 100;
+    const surplusExNeg = round2(totalSurplus + negDrugSum);
+    const actualRate = totalRw > 0 ? round2(totalFeeSum / totalRw) : 0;
+    const rateDeviation = actualRate > 0 ? round2(actualRate / 13200) : 1;
+    const inappCount = Number(inappRow?.cnt || 0);
+    const normalCases = casesCur.filter((c) => c.case_type === 'normal');
+    const highCases = casesCur.filter((c) => c.case_type === 'high_outlier');
+    const lowCases = casesCur.filter((c) => c.case_type === 'low_outlier');
+
     res.json({
       code: 200,
       data: {
         overview: {
           year,
+          campusCode,
+          insutype,
           totalCases,
           groupedCases: groupedCases.length,
           groupRate: totalCases > 0 ? round2((groupedCases.length / totalCases) * 100) : 0,
@@ -671,6 +707,22 @@ router.get('/analytics/cockpit', requireAuth, async (req, res, next) => {
           cmi,
           totalFee: totalFeeSum,
           totalSurplus,
+          surplusExNeg,
+          estFundPay,
+          actualFundPay,
+          payRate,
+          payRateExNeg,
+          profitPerRw: totalRw > 0 ? round2(totalSurplus / totalRw) : 0,
+          profitPerCase: totalCases > 0 ? round2(totalSurplus / totalCases) : 0,
+          actualRate,
+          rateDeviation,
+          applicableRate: totalCases + inappCount > 0 ? round2((totalCases / (totalCases + inappCount)) * 100) : 100,
+          inapplicableCount: inappCount,
+          normalRate: totalCases > 0 ? round2((normalCases.length / totalCases) * 100) : 0,
+          highOutlierCount: highCases.length,
+          highOutlierFee: round2(highCases.reduce((s, c) => s + Number(c.total_fee || 0), 0)),
+          lowOutlierCount: lowCases.length,
+          lowOutlierFee: round2(lowCases.reduce((s, c) => s + Number(c.total_fee || 0), 0)),
           avgFee,
           avgDays,
           costIndex,
@@ -696,7 +748,14 @@ router.get('/analytics/departments', requireAuth, async (req, res, next) => {
     const dimension = String(req.query.dimension || 'discharge'); // 'discharge' | 'mgmt'
     const theme = String(req.query.theme || 'overview');
     const year = String(req.query.year || '2026');
-    const cases = await db.query<any>('SELECT * FROM case_record WHERE year_tag = ?', [year]);
+    const campusCode = String(req.query.campusCode || 'all');
+    const insutype = String(req.query.insutype || 'all');
+    const dWhere: string[] = ['year_tag = ?'];
+    const dParams: any[] = [year];
+    if (campusCode && campusCode !== 'all') { dWhere.push('campus_code = ?'); dParams.push(campusCode); }
+    if (insutype && insutype !== 'all') { dWhere.push('insutype = ?'); dParams.push(insutype); }
+    const cases = await db.query<any>(`SELECT * FROM case_record WHERE ${dWhere.join(' AND ')}`, dParams);
+    const totalHospitalFee = cases.reduce((s, c) => s + Number(c.total_fee || 0), 0) || 1;
     const targets = await db.query<any>("SELECT * FROM drg_target_config WHERE target_type = 'dept'");
     const tgtMap = new Map(targets.map((t) => [t.target_code, t]));
 
@@ -718,6 +777,10 @@ router.get('/analytics/departments', requireAuth, async (req, res, next) => {
       const avgFee = round2(totalFee / rows.length);
       const avgDays = round2(rows.reduce((s, r) => s + Number(r.act_ipt_days), 0) / rows.length);
       const tgt = tgtMap.get(code);
+      const totalDrgPay = round2(rows.reduce((s, r) => s + Number(r.drg_pay_amt || 0), 0));
+      const negDrugSum = round2(rows.reduce((s, r) => s + Number(r.drug_fee || 0) * 0.18, 0));
+      const payRate = totalFee > 0 ? round2((totalDrgPay / totalFee) * 100) : 100;
+      const payRateExNeg = totalFee - negDrugSum > 0 ? round2((totalDrgPay / (totalFee - negDrugSum)) * 100) : 100;
       return {
         deptCode: code,
         deptName: name,
@@ -726,7 +789,13 @@ router.get('/analytics/departments', requireAuth, async (req, res, next) => {
         cmi,
         totalRw,
         totalFee,
+        totalDrgPay,
         totalSurplus,
+        surplusExNeg: round2(totalSurplus + negDrugSum),
+        payRate,
+        payRateExNeg,
+        negotiatedDrugAvg: round2(negDrugSum / rows.length),
+        contributionPct: round2((totalFee / totalHospitalFee) * 100),
         avgFee,
         avgDays,
         drugRatio: round2((rows.reduce((s, r) => s + Number(r.drug_fee), 0) / (totalFee || 1)) * 100),
@@ -908,10 +977,23 @@ router.get('/analytics/drg-groups/:drgCode', requireAuth, async (req, res, next)
 });
 
 // Item 11: 医疗组综合分析 & 医疗组主页
-router.get('/analytics/med-groups', requireAuth, async (_req, res, next) => {
+router.get('/analytics/med-groups', requireAuth, async (req, res, next) => {
   try {
     const db = getDb();
-    const cases = await db.query<any>("SELECT * FROM case_record WHERE year_tag = '2026'");
+    const campusCode = String(req.query.campusCode || 'all');
+    const insutype = String(req.query.insutype || 'all');
+    const w: string[] = ["year_tag = '2026'"];
+    const p: any[] = [];
+    if (campusCode && campusCode !== 'all') { w.push('campus_code = ?'); p.push(campusCode); }
+    if (insutype && insutype !== 'all') { w.push('insutype = ?'); p.push(insutype); }
+    const cases = await db.query<any>(`SELECT * FROM case_record WHERE ${w.join(' AND ')}`, p);
+    const deptPayMap = new Map<string, { fee: number; pay: number }>();
+    for (const c of cases) {
+      const cur = deptPayMap.get(c.dscg_dept_code) || { fee: 0, pay: 0 };
+      cur.fee += Number(c.total_fee || 0);
+      cur.pay += Number(c.drg_pay_amt || 0);
+      deptPayMap.set(c.dscg_dept_code, cur);
+    }
     const m = new Map<string, any[]>();
     for (const c of cases) {
       const arr = m.get(c.med_group_code) || [];
@@ -922,6 +1004,9 @@ router.get('/analytics/med-groups', requireAuth, async (_req, res, next) => {
       const totalFee = round2(rows.reduce((s, r) => s + Number(r.total_fee), 0));
       const totalSurplus = round2(rows.reduce((s, r) => s + Number(r.surplus_amt), 0));
       const totalDrgPay = round2(rows.reduce((s, r) => s + Number(r.drg_pay_amt), 0));
+      const negDrugSum = round2(rows.reduce((s, r) => s + Number(r.drug_fee || 0) * 0.18, 0));
+      const dp = deptPayMap.get(rows[0].dscg_dept_code);
+      const deptPayRate = dp && dp.fee > 0 ? round2((dp.pay / dp.fee) * 100) : 100;
       return {
         medGroupCode: code,
         medGroupName: rows[0].med_group_name,
@@ -933,7 +1018,11 @@ router.get('/analytics/med-groups', requireAuth, async (_req, res, next) => {
         totalFee,
         totalDrgPay,
         totalSurplus,
+        surplusExNeg: round2(totalSurplus + negDrugSum),
         payRate: totalFee > 0 ? round2((totalDrgPay / totalFee) * 100) : 100,
+        payRateExNeg: totalFee - negDrugSum > 0 ? round2((totalDrgPay / (totalFee - negDrugSum)) * 100) : 100,
+        deptPayRate,
+        profitPerCase: rows.length > 0 ? round2(totalSurplus / rows.length) : 0,
         drugRatio: round2((rows.reduce((s, r) => s + Number(r.drug_fee), 0) / (totalFee || 1)) * 100),
         consumableRatio: round2((rows.reduce((s, r) => s + Number(r.consumable_fee), 0) / (totalFee || 1)) * 100),
       };

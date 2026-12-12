@@ -787,4 +787,59 @@ router.post('/settings/auto-approve-rules', requireAuth, async (req, res, next) 
   }
 });
 
+// P0 补充：数据采集规则配置 (兼容正式平台 zkxt2/cjgzpz)
+router.get('/settings/collect-rules', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const visitType = req.query.visitType ? String(req.query.visitType) : '';
+    const rows = visitType
+      ? await db.query<any>('SELECT * FROM setl_collect_rule WHERE visit_type = ? ORDER BY id ASC', [visitType])
+      : await db.query<any>('SELECT * FROM setl_collect_rule ORDER BY id ASC');
+    res.json({ code: 200, data: rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/settings/collect-rules', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const b = req.body || {};
+    const id = `CR_${uuid().slice(0, 6).toUpperCase()}`;
+    const now = nowStr();
+    await db.execute(
+      `INSERT INTO setl_collect_rule (id,rule_name,visit_type,insutype_name,campus_code,freq_per_day,collect_mode,cron_expr,enabled,last_run_at,remark,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, b.rule_name || '新增采集规则', b.visit_type || '住院', b.insutype_name || '职工医保 (310)', b.campus_code || 'ALL', Number(b.freq_per_day || 2), b.collect_mode || 'auto', b.cron_expr || '0 0 8,20 * * ?', Number(b.enabled ?? 1), now, b.remark || '', now]
+    );
+    res.json({ code: 200, msg: '数据采集规则已新增', data: { id } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/settings/collect-rules/:id', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const id = String(req.params.id);
+    const b = req.body || {};
+    await db.execute(
+      `UPDATE setl_collect_rule SET rule_name = COALESCE(?, rule_name), visit_type = COALESCE(?, visit_type), insutype_name = COALESCE(?, insutype_name), campus_code = COALESCE(?, campus_code), freq_per_day = COALESCE(?, freq_per_day), collect_mode = COALESCE(?, collect_mode), cron_expr = COALESCE(?, cron_expr), enabled = COALESCE(?, enabled), remark = COALESCE(?, remark), updated_at = ? WHERE id = ?`,
+      [b.rule_name ?? null, b.visit_type ?? null, b.insutype_name ?? null, b.campus_code ?? null, b.freq_per_day ?? null, b.collect_mode ?? null, b.cron_expr ?? null, b.enabled ?? null, b.remark ?? null, nowStr(), id]
+    );
+    res.json({ code: 200, msg: '数据采集规则已更新' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/settings/collect-rules/:id', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    await db.execute('DELETE FROM setl_collect_rule WHERE id = ?', [String(req.params.id)]);
+    res.json({ code: 200, msg: '数据采集规则已删除' });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;

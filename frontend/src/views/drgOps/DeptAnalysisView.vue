@@ -6,6 +6,12 @@
         <p>支持按出院科室/管理科室维度切换、六大场景主题对比、科室目标与标杆对比及下钻医疗组/医生/病组明细</p>
       </div>
       <div class="page-header-actions">
+        <el-radio-group v-model="campusCode" size="small" @change="loadData">
+          <el-radio-button value="all">全院</el-radio-button>
+          <el-radio-button value="YANGPU">杨浦</el-radio-button>
+          <el-radio-button value="JIADING">嘉定</el-radio-button>
+        </el-radio-group>
+        <el-switch v-model="excludeNeg" active-text="扣国谈新优药" size="small" />
         <el-radio-group v-model="dimension" size="small" @change="loadData">
           <el-radio-button value="discharge">出院科室维度</el-radio-button>
           <el-radio-button value="mgmt">管理科室维度</el-radio-button>
@@ -46,12 +52,21 @@
           <el-table-column prop="targetCmi" label="目标CMI" width="85" />
           <el-table-column prop="benchmarkCmi" label="标杆CMI" width="85" />
         </el-table-column>
-        <el-table-column v-if="visibleCols.includes('surplus')" label="超支结余分析">
-          <el-table-column prop="totalFee" label="总费用(元)" width="110" sortable />
-          <el-table-column prop="avgFee" label="次均费用" width="95" sortable />
+        <el-table-column v-if="visibleCols.includes('surplus')" label="超支结余与上海双口径分析">
+          <el-table-column prop="totalFee" label="总费用(元)" width="108" sortable />
+          <el-table-column prop="avgFee" label="次均费用" width="92" sortable />
+          <el-table-column label="支付率%" width="88" sortable>
+            <template #default="{ row }">
+              <strong>{{ excludeNeg ? row.payRateExNeg : row.payRate }}%</strong>
+            </template>
+          </el-table-column>
+          <el-table-column prop="negotiatedDrugAvg" label="例均国谈药" width="95" />
+          <el-table-column prop="contributionPct" label="费用贡献%" width="90" />
           <el-table-column prop="totalSurplus" label="总结余(元)" width="110" sortable>
             <template #default="{ row }">
-              <span :style="{ color: row.totalSurplus >= 0 ? '#16a34a' : '#f5222d', fontWeight: 600 }">{{ row.totalSurplus }}</span>
+              <span :style="{ color: (excludeNeg ? row.surplusExNeg : row.totalSurplus) >= 0 ? '#16a34a' : '#f5222d', fontWeight: 600 }">
+                {{ excludeNeg ? row.surplusExNeg : row.totalSurplus }}
+              </span>
             </template>
           </el-table-column>
         </el-table-column>
@@ -124,6 +139,8 @@ import { ref, computed, onMounted } from 'vue';
 import { api, downloadFile } from '../../api/client';
 import EChartBox from '../../components/EChartBox.vue';
 
+const campusCode = ref('all');
+const excludeNeg = ref(false);
 const dimension = ref('discharge');
 const theme = ref('overview');
 const visibleCols = ref<string[]>(['target', 'surplus', 'expense']);
@@ -134,7 +151,7 @@ const homeTab = ref('medGroups');
 const deptHome = ref<any>(null);
 
 async function loadData() {
-  const resp = await api.get('/api/drg/analytics/departments', { params: { dimension: dimension.value, theme: theme.value } });
+  const resp = await api.get('/api/drg/analytics/departments', { params: { dimension: dimension.value, theme: theme.value, campusCode: campusCode.value } });
   list.value = resp.data.data.list;
   summaryText.value = resp.data.data.summaryText;
 }

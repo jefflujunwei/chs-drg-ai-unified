@@ -16,6 +16,7 @@ export interface BrandingConfig {
   browserTitle: string;
   sidebarTitle: string;
   sidebarSubTitle: string;
+  defaultEntry?: '/index' | '/portal';
   footerContent: string;
   updatedAt?: string;
 }
@@ -29,6 +30,7 @@ const DEFAULT_BRANDING: BrandingConfig = {
   browserTitle: 'CHS-DRG 支付管理与AI智能监管运营协同一体化平台',
   sidebarTitle: 'CHS-DRG · AI协同',
   sidebarSubTitle: '海军军医大学第三附属医院',
+  defaultEntry: '/index',
   footerContent:
     'Copyright © 2025-2026 中国人民解放军海军军医大学第三附属医院 · CHS-DRG 支付管理与AI智能监管运营协同一体化平台. All Rights Reserved.',
 };
@@ -44,6 +46,7 @@ export const useAppStore = defineStore('app', {
       | 'collapsed'
       | 'hidden',
     visitedTabs: [{ path: '/index', title: '监管运营闭环首页', affix: true }] as VisitedTab[],
+    activeDomain: 'all' as 'all' | 'ai' | 'drg' | 'qc' | 'audit',
     activeCaseId: 'DZBL-7',
     nurseDrawerOpen: false,
     grouperDrawerOpen: false,
@@ -121,14 +124,14 @@ export const useAppStore = defineStore('app', {
       return res;
     },
     addTab(path: string, title: string) {
-      if (!path || path.startsWith('/login') || path.startsWith('/embed')) return;
+      if (!path || path.startsWith('/login') || path.startsWith('/embed') || path.startsWith('/portal') || path.startsWith('/bigscreen')) return;
       const existing = this.visitedTabs.find((t) => t.path === path);
       if (existing) {
         if (title) existing.title = title;
         return;
       }
       this.visitedTabs.push({ path, title: title || path, affix: path === '/index' });
-      if (this.visitedTabs.length > 14) {
+      if (this.visitedTabs.length > 10) {
         this.visitedTabs.splice(1, 1);
       }
     },
@@ -138,6 +141,16 @@ export const useAppStore = defineStore('app', {
       this.visitedTabs.splice(idx, 1);
       const fallback = this.visitedTabs[Math.max(0, idx - 1)] || this.visitedTabs[0];
       return fallback?.path || '/index';
+    },
+    closeOtherTabs(currentPath: string) {
+      this.visitedTabs = this.visitedTabs.filter((t) => t.affix || t.path === currentPath);
+    },
+    closeAllTabs(): string {
+      this.visitedTabs = this.visitedTabs.filter((t) => t.affix);
+      return this.visitedTabs[0]?.path || '/index';
+    },
+    setActiveDomain(domain: 'all' | 'ai' | 'drg' | 'qc' | 'audit') {
+      this.activeDomain = domain;
     },
     setActiveCase(caseId: string) {
       if (caseId) this.activeCaseId = caseId;

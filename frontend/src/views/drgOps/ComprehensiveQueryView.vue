@@ -82,6 +82,60 @@
             <el-table-column v-for="col in activeIndCols" :key="col.key" :prop="col.key" :label="col.label" min-width="105" />
           </el-table>
         </el-tab-pane>
+
+        <!-- Tab 3 (P0): 入组 / 未入组（含原因） / 不适用病例（含除外分类）全口径台账 -->
+        <el-tab-pane label="入组 / 未入组 / 不适用病例台账" name="ledger">
+          <div class="filter-bar">
+            <el-radio-group v-model="ledgerType" size="small" @change="loadLedger">
+              <el-radio-button value="grouped">入组病例 ({{ ledgerCounts.grouped }})</el-radio-button>
+              <el-radio-button value="ungrouped">未入组病例 ({{ ledgerCounts.ungrouped }})</el-radio-button>
+              <el-radio-button value="inapplicable">不适用病例 ({{ ledgerCounts.inapplicable }})</el-radio-button>
+            </el-radio-group>
+            <el-select v-model="ledgerCampus" size="small" style="width: 115px" @change="loadLedger">
+              <el-option label="全院" value="all" />
+              <el-option label="杨浦院区" value="YANGPU" />
+              <el-option label="嘉定院区" value="JIADING" />
+            </el-select>
+            <el-input v-model="ledgerKeyword" size="small" placeholder="病案号/姓名/诊断/除外分类" style="width: 210px" clearable @keyup.enter="loadLedger" />
+            <el-button size="small" type="primary" @click="loadLedger">检索</el-button>
+            <el-button size="small" type="warning" plain @click="exportLedger">导出当前台账 Excel</el-button>
+          </div>
+
+          <el-table v-if="ledgerType === 'inapplicable'" :data="ledgerRows" border size="small">
+            <el-table-column prop="setl_id" label="医保结算号" width="160" fixed />
+            <el-table-column prop="medcasno" label="病案号" width="140" fixed />
+            <el-table-column prop="psn_name" label="姓名" width="85" />
+            <el-table-column prop="campus_name" label="院区" width="90" />
+            <el-table-column prop="dept_name" label="出院科室" width="120" />
+            <el-table-column prop="act_ipt_days" label="住院天数" width="85" />
+            <el-table-column prop="main_diag_name" label="主要诊断" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="total_fee" label="总费用(元)" width="105" />
+            <el-table-column label="不适用除外分类" width="165">
+              <template #default="{ row }"><el-tag type="warning" size="small">{{ row.exclude_category }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="exclude_reason" label="不适用原因说明" min-width="230" show-overflow-tooltip />
+          </el-table>
+
+          <el-table v-else :data="ledgerRows" border size="small">
+            <el-table-column prop="setl_id" label="医保结算流水号" width="145" fixed />
+            <el-table-column prop="medcasno" label="病案号" width="125" fixed />
+            <el-table-column prop="psn_name" label="姓名" width="82" />
+            <el-table-column prop="campus_name" label="院区" width="88" />
+            <el-table-column prop="dscg_dept_name" label="出院科室" width="120" />
+            <el-table-column prop="med_group_name" label="诊疗组" width="125" show-overflow-tooltip />
+            <el-table-column prop="main_diag_name" label="主要诊断" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="main_oper_name" label="主要手术" min-width="145" show-overflow-tooltip />
+            <el-table-column v-if="ledgerType === 'grouped'" prop="drg_code" label="DRG编码" width="85" />
+            <el-table-column v-if="ledgerType === 'grouped'" prop="rw" label="RW" width="70" />
+            <el-table-column v-if="ledgerType === 'ungrouped'" label="未入组原因" min-width="210">
+              <template #default="{ row }"><el-tag type="danger" size="small">{{ row.ungrouped_reason }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="total_fee" label="总费用" width="95" />
+            <el-table-column prop="drug_fee" label="药品费" width="88" />
+            <el-table-column prop="consumable_fee" label="耗材费" width="88" />
+            <el-table-column prop="surplus_amt" label="盈亏(元)" width="95" fixed="right" />
+          </el-table>
+        </el-tab-pane>
       </el-tabs>
     </div>
 
@@ -116,6 +170,24 @@ const templates = ref<any[]>([]);
 const tplDialog = ref(false);
 const tplName = ref('');
 const tplDesc = ref('');
+
+const ledgerType = ref<'grouped' | 'ungrouped' | 'inapplicable'>('grouped');
+const ledgerCampus = ref('all');
+const ledgerKeyword = ref('');
+const ledgerRows = ref<any[]>([]);
+const ledgerCounts = reactive({ grouped: 0, ungrouped: 0, inapplicable: 0 });
+
+async function loadLedger() {
+  const resp = await api.get('/api/drg/p0/cases/ledger', {
+    params: { ledgerType: ledgerType.value, campusCode: ledgerCampus.value, keyword: ledgerKeyword.value, pageSize: 30 },
+  });
+  ledgerRows.value = resp.data.data.list || [];
+  Object.assign(ledgerCounts, resp.data.data.counts || {});
+}
+
+function exportLedger() {
+  downloadFile(`/api/drg/p0/cases/ledger/export?ledgerType=${ledgerType.value}`, `DRG-${ledgerType.value}-台账.xlsx`);
+}
 
 const allIndCols = [
   { key: 'case_count', label: '病例数' },
@@ -193,6 +265,6 @@ function exportIndicators() {
 
 onMounted(async () => {
   if (!auth.orgData) await auth.loadOrgData();
-  await Promise.all([loadCases(), loadTemplates(), api.get('/api/drg/analytics/indicators').then((r) => (indicatorRows.value = r.data.data))]);
+  await Promise.all([loadCases(), loadTemplates(), loadLedger(), api.get('/api/drg/analytics/indicators').then((r) => (indicatorRows.value = r.data.data))]);
 });
 </script>
