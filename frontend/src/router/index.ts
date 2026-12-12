@@ -8,6 +8,11 @@ const routes: RouteRecordRaw[] = [
   { path: '/embed/drg-prior', name: 'WandaPriorEmbed', component: () => import('../views/embed/WandaPriorEmbedView.vue'), meta: { public: true, title: 'DRG事前预警与质控嵌入页' } },
   { path: '/portal', name: 'UnifiedPortal', component: () => import('../views/PortalView.vue'), meta: { title: '统一应用门户' } },
   { path: '/bigscreen/drg-command', name: 'DrgCommandScreen', component: () => import('../views/bigscreen/DrgCommandScreenView.vue'), meta: { title: 'DRG智能运营指挥大屏' } },
+  { path: '/bigscreen/perf-screen', name: 'PerfBigScreen', component: () => import('../views/bigscreen/PerfBigScreenView.vue'), meta: { title: '绩效管理指挥大屏' } },
+  { path: '/bigscreen/inpatient-screen', name: 'InpatientBigScreen', component: () => import('../views/bigscreen/InpatientBigScreenView.vue'), meta: { title: '住院运行指挥大屏' } },
+  { path: '/bigscreen/econ-screen', name: 'EconBigScreen', component: () => import('../views/bigscreen/EconBigScreenView.vue'), meta: { title: '经济运营指挥大屏' } },
+  { path: '/bigscreen/er-ops-screen', name: 'ErOpsBigScreen', component: () => import('../views/bigscreen/ErOpsBigScreenView.vue'), meta: { title: '急诊运营指挥大屏' } },
+  { path: '/bigscreen/er-biz-screen', name: 'ErBizBigScreen', component: () => import('../views/bigscreen/ErBizBigScreenView.vue'), meta: { title: '急诊业务实时大屏' } },
   {
     path: '/',
     component: MainLayout,
@@ -76,6 +81,11 @@ const routes: RouteRecordRaw[] = [
       { path: 'smart-audit/stats', name: 'AuditStats', component: () => import('../views/smartAudit/AuditStatsView.vue'), meta: { title: '违规统计分析', module: '医保智能审核管理' } },
       { path: 'smart-audit/rules', name: 'AuditRules', component: () => import('../views/smartAudit/AuditRulesView.vue'), meta: { title: '审核规则与白名单管理', module: '医保智能审核管理' } },
       { path: 'smart-audit/self-check', name: 'AuditSelfCheck', component: () => import('../views/smartAudit/SelfCheckView.vue'), meta: { title: '自查自纠与飞检共享库', module: '医保智能审核管理' } },
+
+      // Module 7: 全院综合绩效与经济运营
+      { path: 'perf/national-exam', name: 'NationalPerf', component: () => import('../views/hospitalOps/NationalPerfView.vue'), meta: { title: '综合绩效管理(国考/单病种)', module: '全院绩效与经济运营' } },
+      { path: 'econ-ops/overview', name: 'EconOps', component: () => import('../views/hospitalOps/EconOpsView.vue'), meta: { title: '全院经济运营管理', module: '全院绩效与经济运营' } },
+      { path: 'clinical/ent-handover', name: 'EntHandover', component: () => import('../views/hospitalOps/EntHandoverView.vue'), meta: { title: '五官科临床交班白板', module: '全院绩效与经济运营' } },
 
       // Module 6: 系统权限管理
       { path: 'system/users', name: 'SysUsers', component: () => import('../views/system/UserManageView.vue'), meta: { title: '用户管理', module: '系统权限管理' } },

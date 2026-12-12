@@ -14,6 +14,7 @@ import emrQcRoutes from './modules/emrQc/routes';
 import setlQcRoutes from './modules/setlQc/routes';
 import setlUploadRoutes from './modules/setlUpload/routes';
 import smartAuditRoutes from './modules/smartAudit/routes';
+import hospitalOpsRoutes from './modules/hospitalOps/routes';
 
 // AI Supervision & Operations Synergy Modules (/prod-api/*)
 import aiAuthRoutes from './aiRoutes/authRoutes';
@@ -39,8 +40,8 @@ export function createApp() {
     res.json({
       code: 200,
       status: 'ok',
-      software: 'CHS-DRG 支付管理与 AI 智能监管运营协同一体化平台',
-      version: 'V2.1',
+      software: 'CHS-DRG 支付管理与全院精细化运营 AI 协同一体化平台',
+      version: 'V3.0',
       dbType: env.dbType,
       mysqlDatabase: env.dbType === 'mysql' ? env.mysql.database : undefined,
       redisEnabled: env.redis.enabled,
@@ -61,6 +62,7 @@ export function createApp() {
   app.use('/api/setl-qc', setlQcRoutes);
   app.use('/api/setl-upload', setlUploadRoutes);
   app.use('/api/smart-audit', smartAuditRoutes);
+  app.use('/api/hospital-ops', hospitalOpsRoutes);
 
   // Part 2: AI Supervision & Operations Synergy APIs (/prod-api/*)
   const aiApi = express.Router();

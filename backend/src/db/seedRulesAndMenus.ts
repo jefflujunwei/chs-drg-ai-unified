@@ -80,6 +80,17 @@ export const SEED_MENUS = [
   { id: 'M6_1', parent_id: 'M6', code: 'sys_users', name: '用户管理', path: '/system/users', icon: 'User', menu_type: 'menu', perm_code: 'sys:users', module_key: 'system', sort_order: 61 },
   { id: 'M6_2', parent_id: 'M6', code: 'sys_roles', name: '角色与菜单管理', path: '/system/roles', icon: 'Key', menu_type: 'menu', perm_code: 'sys:roles', module_key: 'system', sort_order: 62 },
   { id: 'M6_3', parent_id: 'M6', code: 'sys_branding', name: '机构与品牌配置', path: '/system/branding', icon: 'OfficeBuilding', menu_type: 'menu', perm_code: 'sys:branding', module_key: 'system', sort_order: 63 },
+
+  // Module 7: 全院综合绩效与经济运营 (国考/单病种/经济运营/五官科交班/5大指挥大屏)
+  { id: 'M7', parent_id: null, code: 'hospital_ops', name: '全院绩效与经济运营', path: '/hospital-ops', icon: 'TrendCharts', menu_type: 'dir', perm_code: 'hosp:root', module_key: 'hospital_ops', sort_order: 57 },
+  { id: 'M7_1', parent_id: 'M7', code: 'perf_national', name: '综合绩效管理(国考/单病种)', path: '/perf/national-exam', icon: 'Trophy', menu_type: 'menu', perm_code: 'hosp:perf', module_key: 'hospital_ops', sort_order: 571 },
+  { id: 'M7_2', parent_id: 'M7', code: 'econ_ops', name: '全院经济运营管理', path: '/econ-ops/overview', icon: 'Money', menu_type: 'menu', perm_code: 'hosp:econ', module_key: 'hospital_ops', sort_order: 572 },
+  { id: 'M7_3', parent_id: 'M7', code: 'ent_handover', name: '五官科临床交班白板', path: '/clinical/ent-handover', icon: 'Notebook', menu_type: 'menu', perm_code: 'hosp:ent', module_key: 'hospital_ops', sort_order: 573 },
+  { id: 'M7_4', parent_id: 'M7', code: 'bs_perf', name: '绩效管理指挥大屏', path: '/bigscreen/perf-screen', icon: 'DataBoard', menu_type: 'menu', perm_code: 'hosp:bs_perf', module_key: 'hospital_ops', sort_order: 574 },
+  { id: 'M7_5', parent_id: 'M7', code: 'bs_inpatient', name: '住院运行指挥大屏', path: '/bigscreen/inpatient-screen', icon: 'DataBoard', menu_type: 'menu', perm_code: 'hosp:bs_inp', module_key: 'hospital_ops', sort_order: 575 },
+  { id: 'M7_6', parent_id: 'M7', code: 'bs_econ', name: '经济运营指挥大屏', path: '/bigscreen/econ-screen', icon: 'DataBoard', menu_type: 'menu', perm_code: 'hosp:bs_econ', module_key: 'hospital_ops', sort_order: 576 },
+  { id: 'M7_7', parent_id: 'M7', code: 'bs_er_ops', name: '急诊运营指挥大屏', path: '/bigscreen/er-ops-screen', icon: 'DataBoard', menu_type: 'menu', perm_code: 'hosp:bs_er_ops', module_key: 'hospital_ops', sort_order: 577 },
+  { id: 'M7_8', parent_id: 'M7', code: 'bs_er_biz', name: '急诊业务实时大屏', path: '/bigscreen/er-biz-screen', icon: 'Monitor', menu_type: 'menu', perm_code: 'hosp:bs_er_biz', module_key: 'hospital_ops', sort_order: 578 },
 ];
 
 export const SEED_QC_RULES = [

@@ -3,6 +3,7 @@ import { DbAdapter, toJson, nowStr } from './adapter';
 import { ensureSchema } from './schema';
 import { seedAiDatabase } from './aiSeed';
 import { seedP0Database } from './p0Seed';
+import { seedP2Database } from './p2Seed';
 import {
   SEED_CAMPUSES,
   SEED_DEPTS,
@@ -108,16 +109,25 @@ export async function seedDatabase(db: DbAdapter, force = false): Promise<void> 
       { id: 'M6_3', parent: 'M6', code: 'sys_branding', name: '机构与品牌配置', path: '/system/branding', icon: 'OfficeBuilding', perm: 'sys:branding', mod: 'system', sort: 63, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG'] },
       { id: 'M1_10', parent: 'M1', code: 'drg_cost', name: 'DRG全成本核算与分组器', path: '/drg-ops/cost-accounting', icon: 'Coin', perm: 'drg:cost', mod: 'drg_ops', sort: 20, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
       { id: 'M1_11', parent: 'M1', code: 'drg_consumables', name: 'DRG耗材精细化分析', path: '/drg-ops/consumables', icon: 'Box', perm: 'drg:consumables', mod: 'drg_ops', sort: 21, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
-      { id: 'M1_12', parent: 'M1', code: 'drg_key_diseases', name: '年度重点病种预算管理', path: '/drg-ops/key-diseases', icon: 'TrendCharts', perm: 'drg:key_diseases', mod: 'drg_ops', sort: 22, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
-      { id: 'M1_13', parent: 'M1', code: 'drg_bigscreen', name: 'DRG智能运营指挥大屏', path: '/bigscreen/drg-command', icon: 'DataBoard', perm: 'drg:bigscreen', mod: 'drg_ops', sort: 23, roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
+      { id: 'M1_12', parent: 'M1', code: 'drg_key_diseases', name: '年度重点病种预算管理', path: '/drg-ops/key-diseases', icon: 'TrendCharts', perm: 'drg:key_diseases', mod: 'drg_ops', sort: 22, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
+      { id: 'M1_13', parent: 'M1', code: 'drg_bigscreen', name: 'DRG智能运营指挥大屏', path: '/bigscreen/drg-command', icon: 'DataBoard', perm: 'drg:bigscreen', mod: 'drg_ops', sort: 23, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_CODER', 'ROLE_DOC'] },
+      { id: 'M7', parent: null, code: 'hospital_ops', name: '全院绩效与经济运营', path: '/hospital-ops', icon: 'TrendCharts', perm: 'hosp:root', mod: 'hospital_ops', sort: 57, type: 'dir', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_DOC'] },
+      { id: 'M7_1', parent: 'M7', code: 'perf_national', name: '综合绩效管理(国考/单病种)', path: '/perf/national-exam', icon: 'Trophy', perm: 'hosp:perf', mod: 'hospital_ops', sort: 571, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_DOC'] },
+      { id: 'M7_2', parent: 'M7', code: 'econ_ops', name: '全院经济运营管理', path: '/econ-ops/overview', icon: 'Money', perm: 'hosp:econ', mod: 'hospital_ops', sort: 572, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_DOC'] },
+      { id: 'M7_3', parent: 'M7', code: 'ent_handover', name: '五官科临床交班白板', path: '/clinical/ent-handover', icon: 'Notebook', perm: 'hosp:ent', mod: 'hospital_ops', sort: 573, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB', 'ROLE_DOC'] },
+      { id: 'M7_4', parent: 'M7', code: 'bs_perf', name: '绩效管理指挥大屏', path: '/bigscreen/perf-screen', icon: 'DataBoard', perm: 'hosp:bs_perf', mod: 'hospital_ops', sort: 574, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB'] },
+      { id: 'M7_5', parent: 'M7', code: 'bs_inpatient', name: '住院运行指挥大屏', path: '/bigscreen/inpatient-screen', icon: 'DataBoard', perm: 'hosp:bs_inp', mod: 'hospital_ops', sort: 575, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB'] },
+      { id: 'M7_6', parent: 'M7', code: 'bs_econ', name: '经济运营指挥大屏', path: '/bigscreen/econ-screen', icon: 'DataBoard', perm: 'hosp:bs_econ', mod: 'hospital_ops', sort: 576, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB'] },
+      { id: 'M7_7', parent: 'M7', code: 'bs_er_ops', name: '急诊运营指挥大屏', path: '/bigscreen/er-ops-screen', icon: 'DataBoard', perm: 'hosp:bs_er_ops', mod: 'hospital_ops', sort: 577, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB'] },
+      { id: 'M7_8', parent: 'M7', code: 'bs_er_biz', name: '急诊业务实时大屏', path: '/bigscreen/er-biz-screen', icon: 'Monitor', perm: 'hosp:bs_er_biz', mod: 'hospital_ops', sort: 578, type: 'menu', roles: ['ROLE_ADMIN', 'ROLE_BIZ', 'ROLE_AIJG', 'ROLE_YBB'] },
     ];
     for (const um of upgradeMenus) {
       const has = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM sys_menu WHERE id = ?', [um.id]);
       if (!has || Number(has.cnt) === 0) {
         await db.execute(
           `INSERT INTO sys_menu (id,parent_id,code,name,path,icon,menu_type,perm_code,module_key,sort_order,visible,status)
-           VALUES (?,?,?,?,?,?,'menu',?,?,?,1,1)`,
-          [um.id, um.parent, um.code, um.name, um.path, um.icon, um.perm, um.mod, um.sort]
+           VALUES (?,?,?,?,?,?,?,?,?,?,1,1)`,
+          [um.id, um.parent, um.code, um.name, um.path, um.icon, (um as any).type || 'menu', um.perm, um.mod, um.sort]
         );
         for (const roleId of um.roles) {
           await db.execute(`INSERT INTO sys_role_menu (id,role_id,menu_id) VALUES (?,?,?)`, [`RM_UP_${um.id}_${roleId}`, roleId, um.id]);
@@ -126,6 +136,7 @@ export async function seedDatabase(db: DbAdapter, force = false): Promise<void> 
     }
     await seedAiDatabase(db, false);
     await seedP0Database(db, false);
+    await seedP2Database(db, false);
     console.log('[Seed] Database already seeded, skipping.');
     return;
   }
@@ -907,5 +918,6 @@ export async function seedDatabase(db: DbAdapter, force = false): Promise<void> 
 
   await seedAiDatabase(db, force);
   await seedP0Database(db, force);
-  console.log('[Seed] Seeded full unified DRG Payment + AI Synergy + P0 Cost/Consumable simulation dataset successfully.');
+  await seedP2Database(db, force);
+  console.log('[Seed] Seeded full unified V3.0 (DRG + AI + Cost/Consumables + National Perf + Econ Ops + 6 Big Screens) dataset successfully.');
 }

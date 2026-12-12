@@ -23,7 +23,7 @@
         <div>
           <div class="ph-hosp">{{ appStore.branding.hospitalName }}</div>
           <div class="ph-sub">
-            {{ appStore.branding.campusSubtitle || '多院区协同' }} · CHS-DRG 支付管理与 AI 智能监管一体化平台 V2.1
+            {{ appStore.branding.campusSubtitle || '多院区协同' }} · CHS-DRG 支付管理与全院精细化运营 AI 协同一体化平台 V3.0
           </div>
         </div>
       </div>
@@ -80,23 +80,23 @@
         </div>
       </div>
 
-      <!-- Band 1: Core Business Subsystems (6 Cards) -->
+      <!-- Band 1: Core Business Subsystems (8 Cards, 4x2) -->
       <section class="portal-band">
         <div class="band-head">
           <span class="band-dot core"></span>
-          <h2>核心业务系统矩阵</h2>
-          <span class="band-tip">点击直达对应业务域并自动聚焦左侧导航</span>
+          <h2>核心业务系统矩阵（8 大子系统）</h2>
+          <span class="band-tip">覆盖 DRG 支付闭环、全成本与耗材控费、AI 智能监管、国考综合绩效与全院经济运营</span>
         </div>
-        <div class="cards-grid cols-3">
+        <div class="cards-grid cols-4">
           <div
             v-for="card in coreApps"
             :key="card.id"
-            class="portal-card"
+            class="portal-card compact"
             :style="{ '--card-accent': card.accent, '--card-grad': card.grad }"
             @click="goTo(card.path, card.domain)"
           >
-            <div class="pc-icon-box">
-              <el-icon size="26"><component :is="card.icon" /></el-icon>
+            <div class="pc-icon-box sm">
+              <el-icon size="22"><component :is="card.icon" /></el-icon>
             </div>
             <div class="pc-body">
               <div class="pc-title-row">
@@ -105,19 +105,16 @@
               </div>
               <p>{{ card.desc }}</p>
             </div>
-            <div class="pc-arrow">
-              <el-icon><ArrowRight /></el-icon>
-            </div>
           </div>
         </div>
       </section>
 
-      <!-- Band 2: Executive Big Screens & Quick Tools (4 Cards) -->
+      <!-- Band 2: Executive Big Screens & Clinical Boards (8 Cards, 4x2) -->
       <section class="portal-band">
         <div class="band-head">
           <span class="band-dot screen"></span>
-          <h2>高管指挥大屏 &amp; 专题管控中心</h2>
-          <span class="band-tip">全屏可视化投屏与重点预算/品牌配置快捷入口</span>
+          <h2>六大高管指挥大屏 &amp; 专科实时看板</h2>
+          <span class="band-tip">全屏深蓝科技风投屏展示、五官科临床交班电子白板与年度重点病种预算管控</span>
         </div>
         <div class="cards-grid cols-4">
           <div
@@ -231,7 +228,29 @@ const coreApps = [
     domain: 'audit',
     accent: '#fb7185',
     grad: 'linear-gradient(135deg, #e11d48, #9333ea)',
-    desc: 'HIS/EMR 实时红黄绿三色拦截、万达 6001 嵌入、在院预警、违规申诉与六大领域飞检自查库',
+    desc: 'HIS/EMR 实时三色拦截、万达6001嵌入、在院预警、违规申诉与六大领域飞检自查库',
+  },
+  {
+    id: 'national-perf',
+    title: '综合绩效管理（国考）',
+    tag: '国考+单病种',
+    icon: 'Trophy',
+    path: '/perf/national-exam',
+    domain: 'hosp',
+    accent: '#c084fc',
+    grad: 'linear-gradient(135deg, #7c3aed, #2563eb)',
+    desc: '公立医院国考总分预测、24项核心指标填报审核、国家10大重点单病种质量监测与DRG绩效',
+  },
+  {
+    id: 'econ-ops',
+    title: '全院经济运营管理',
+    tag: '预算+科主任',
+    icon: 'Money',
+    path: '/econ-ops/overview',
+    domain: 'hosp',
+    accent: '#38bdf8',
+    grad: 'linear-gradient(135deg, #0284c7, #0d9488)',
+    desc: '全院/分院区门急住收入预算完成进度、DRG/非DRG双轨对比、科主任汇总与床位手术效率',
   },
 ];
 
@@ -239,24 +258,79 @@ const screenApps = [
   {
     id: 'screen-drg',
     title: 'DRG 智能运营指挥大屏',
-    tag: '全屏投屏',
+    tag: 'AI+BI大屏',
     icon: 'DataBoard',
     path: '/bigscreen/drg-command',
     domain: 'all',
     accent: '#38bdf8',
     grad: 'linear-gradient(135deg, #0369a1, #1d4ed8)',
-    desc: '深蓝科技风 16:9 指挥大屏，7维图表叠加实时 AI 异常归因播报',
+    desc: 'DRG 7维深蓝指挥大屏，叠加 AI 实时异常归因与一键唤起小护诊断',
   },
   {
-    id: 'ai-hub',
-    title: 'AI 智能体全景中枢',
-    tag: '多智能体',
-    icon: 'Connection',
-    path: '/contest/home',
-    domain: 'ai',
+    id: 'screen-perf',
+    title: '绩效管理指挥大屏',
+    tag: '国考大屏',
+    icon: 'Trophy',
+    path: '/bigscreen/perf-screen',
+    domain: 'all',
+    accent: '#a78bfa',
+    grad: 'linear-gradient(135deg, #6d28d9, #4f46e5)',
+    desc: '国考核心KPI、手术分级、RW结构、医疗质量5红线与10大单病种控制',
+  },
+  {
+    id: 'screen-inpatient',
+    title: '住院运行指挥大屏',
+    tag: '住院大屏',
+    icon: 'Monitor',
+    path: '/bigscreen/inpatient-screen',
+    domain: 'all',
+    accent: '#34d399',
+    grad: 'linear-gradient(135deg, #047857, #0284c7)',
+    desc: '手术服务能力、床位使用率仪表盘、RW≥2高难病例与单病种未达标预警',
+  },
+  {
+    id: 'screen-econ',
+    title: '经济运营指挥大屏',
+    tag: '经济大屏',
+    icon: 'Money',
+    path: '/bigscreen/econ-screen',
+    domain: 'all',
+    accent: '#2dd4bf',
+    grad: 'linear-gradient(135deg, #0f766e, #0369a1)',
+    desc: '门急住总收入与预算比、三院区CMI、12项次均费用拆解与科室预算排名',
+  },
+  {
+    id: 'screen-er-ops',
+    title: '急诊运营指挥大屏',
+    tag: '急诊预算',
+    icon: 'DataLine',
+    path: '/bigscreen/er-ops-screen',
+    domain: 'all',
+    accent: '#fbbf24',
+    grad: 'linear-gradient(135deg, #b45309, #2563eb)',
+    desc: '急诊收入与人次年度/月度预算执行趋势、急诊核心费用同环比监测',
+  },
+  {
+    id: 'screen-er-biz',
+    title: '急诊业务实时大屏',
+    tag: '绿色通道',
+    icon: 'FirstAidKit',
+    path: '/bigscreen/er-biz-screen',
+    domain: 'all',
+    accent: '#fb7185',
+    grad: 'linear-gradient(135deg, #be123c, #7c3aed)',
+    desc: '急诊床位/抢救/留观占用率、I-V级分诊动态与创伤/胸痛/卒中绿色通道',
+  },
+  {
+    id: 'ent-handover',
+    title: '五官科临床交班白板',
+    tag: '专科看板',
+    icon: 'Notebook',
+    path: '/clinical/ent-handover',
+    domain: 'hosp',
     accent: '#60a5fa',
-    grad: 'linear-gradient(135deg, #1e40af, #4f46e5)',
-    desc: '8大专业智能体调度轨道、一键协同派单与跨库知识问答',
+    grad: 'linear-gradient(135deg, #1d4ed8, #0ea5e9)',
+    desc: 'ENT耳/鼻/咽喉头颈三组双栏电子交班白板，危重标记与交班要点实时落库',
   },
   {
     id: 'key-dis',
@@ -265,20 +339,9 @@ const screenApps = [
     icon: 'TrendCharts',
     path: '/drg-ops/key-diseases',
     domain: 'drg',
-    accent: '#2dd4bf',
-    grad: 'linear-gradient(135deg, #0f766e, #0284c7)',
-    desc: '年度预算 vs 本期 vs 横向参考、9档均费同比分布与居保同比分析',
-  },
-  {
-    id: 'branding',
-    title: '机构品牌与门户配置',
-    tag: '实时换标',
-    icon: 'OfficeBuilding',
-    path: '/system/branding',
-    domain: 'all',
     accent: '#818cf8',
-    grad: 'linear-gradient(135deg, #3730a3, #2563eb)',
-    desc: '动态配置医院全称、院区副标、登录主视觉标题及默认进入模式',
+    grad: 'linear-gradient(135deg, #3730a3, #0284c7)',
+    desc: '年度预算 vs 横向参考、扣除国谈新优药双口径、9档均费分布与居保同比',
   },
 ];
 

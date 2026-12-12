@@ -30,6 +30,19 @@
         <el-button size="small" type="primary" class="bs-btn" @click="aiDrawerVisible = true">
           <el-icon style="margin-right: 4px"><Cpu /></el-icon> AI 诊断 ({{ screenData.aiInsights?.length || 0 }})
         </el-button>
+        <el-dropdown trigger="click" @command="(p: string) => router.push(p)">
+          <el-button size="small" class="bs-btn ghost">切换大屏</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="/bigscreen/drg-command">DRG 智能运营指挥大屏</el-dropdown-item>
+              <el-dropdown-item command="/bigscreen/perf-screen">绩效管理指挥大屏</el-dropdown-item>
+              <el-dropdown-item command="/bigscreen/inpatient-screen">住院运行指挥大屏</el-dropdown-item>
+              <el-dropdown-item command="/bigscreen/econ-screen">经济运营指挥大屏</el-dropdown-item>
+              <el-dropdown-item command="/bigscreen/er-ops-screen">急诊运营指挥大屏</el-dropdown-item>
+              <el-dropdown-item command="/bigscreen/er-biz-screen">急诊业务实时大屏</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <el-button size="small" class="bs-btn ghost" @click="toggleFullscreen">
           {{ isFullscreen ? '退出全屏' : '全屏投屏' }}
         </el-button>

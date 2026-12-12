@@ -137,16 +137,26 @@
           </el-tooltip>
 
           <div class="ai-header-triggers">
-            <el-tooltip content="切换至统一应用门户墙" placement="bottom">
+            <el-tooltip content="切换至统一应用门户墙（16大应用与大屏）" placement="bottom">
               <el-button size="small" plain class="portal-pill" @click="router.push('/portal')">
                 <el-icon style="margin-right: 3px"><Grid /></el-icon> 门户
               </el-button>
             </el-tooltip>
-            <el-tooltip content="进入全屏 DRG 智能运营指挥大屏" placement="bottom">
-              <el-button size="small" plain class="screen-pill" @click="router.push('/bigscreen/drg-command')">
+            <el-dropdown trigger="click" @command="(p: string) => router.push(p)">
+              <el-button size="small" plain class="screen-pill">
                 <el-icon style="margin-right: 3px"><DataBoard /></el-icon> 大屏
               </el-button>
-            </el-tooltip>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="/bigscreen/drg-command">DRG 智能运营指挥大屏</el-dropdown-item>
+                  <el-dropdown-item command="/bigscreen/perf-screen">绩效管理指挥大屏</el-dropdown-item>
+                  <el-dropdown-item command="/bigscreen/inpatient-screen">住院运行指挥大屏</el-dropdown-item>
+                  <el-dropdown-item command="/bigscreen/econ-screen">经济运营指挥大屏</el-dropdown-item>
+                  <el-dropdown-item command="/bigscreen/er-ops-screen">急诊运营指挥大屏</el-dropdown-item>
+                  <el-dropdown-item command="/bigscreen/er-biz-screen">急诊业务实时大屏</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <el-button size="small" type="primary" round class="ai-pill nurse" @click="appStore.nurseDrawerOpen = true">
               <span class="pill-dot">护</span> 小护
             </el-button>
@@ -239,12 +249,13 @@ const appStore = useAppStore();
 const isDragging = ref(false);
 const activeMenu = computed(() => String(route.meta.activeMenu || route.path));
 
-const domainTabs: Array<{ key: 'all' | 'ai' | 'drg' | 'qc' | 'audit'; label: string; defaultPath?: string }> = [
+const domainTabs: Array<{ key: 'all' | 'ai' | 'drg' | 'qc' | 'audit' | 'hosp'; label: string; defaultPath?: string }> = [
   { key: 'all', label: '全部' },
   { key: 'ai', label: 'AI监管', defaultPath: '/index' },
-  { key: 'drg', label: 'DRG运营', defaultPath: '/drg-ops/cockpit' },
-  { key: 'qc', label: '质控上报', defaultPath: '/setl-qc/audit' },
-  { key: 'audit', label: '智能审核', defaultPath: '/smart-audit/realtime' },
+  { key: 'drg', label: 'DRG', defaultPath: '/drg-ops/cockpit' },
+  { key: 'qc', label: '质控', defaultPath: '/setl-qc/audit' },
+  { key: 'audit', label: '审核', defaultPath: '/smart-audit/realtime' },
+  { key: 'hosp', label: '绩效经济', defaultPath: '/perf/national-exam' },
 ];
 
 const domainDirMap: Record<string, string[]> = {
@@ -252,9 +263,10 @@ const domainDirMap: Record<string, string[]> = {
   drg: ['M1'],
   qc: ['M2', 'M3', 'M4'],
   audit: ['M5'],
+  hosp: ['M7'],
 };
 
-function switchDomain(key: 'all' | 'ai' | 'drg' | 'qc' | 'audit', defaultPath?: string) {
+function switchDomain(key: 'all' | 'ai' | 'drg' | 'qc' | 'audit' | 'hosp', defaultPath?: string) {
   appStore.setActiveDomain(key);
   if (defaultPath && route.path !== defaultPath) {
     router.push(defaultPath);
@@ -578,7 +590,7 @@ onBeforeUnmount(() => {
   color: #334155;
   font-size: 11.5px;
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 4px 7px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;

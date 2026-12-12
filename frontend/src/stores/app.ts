@@ -46,7 +46,7 @@ export const useAppStore = defineStore('app', {
       | 'collapsed'
       | 'hidden',
     visitedTabs: [{ path: '/index', title: '监管运营闭环首页', affix: true }] as VisitedTab[],
-    activeDomain: 'all' as 'all' | 'ai' | 'drg' | 'qc' | 'audit',
+    activeDomain: 'all' as 'all' | 'ai' | 'drg' | 'qc' | 'audit' | 'hosp',
     activeCaseId: 'DZBL-7',
     nurseDrawerOpen: false,
     grouperDrawerOpen: false,
@@ -149,7 +149,7 @@ export const useAppStore = defineStore('app', {
       this.visitedTabs = this.visitedTabs.filter((t) => t.affix);
       return this.visitedTabs[0]?.path || '/index';
     },
-    setActiveDomain(domain: 'all' | 'ai' | 'drg' | 'qc' | 'audit') {
+    setActiveDomain(domain: 'all' | 'ai' | 'drg' | 'qc' | 'audit' | 'hosp') {
       this.activeDomain = domain;
     },
     setActiveCase(caseId: string) {
