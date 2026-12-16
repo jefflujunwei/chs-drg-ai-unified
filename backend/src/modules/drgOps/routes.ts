@@ -9,7 +9,7 @@ import { requireAuth, recordAuditLog } from '../../middleware/authMiddleware';
 import { predictDrgGroup, compareSettlementMethods } from '../../engines/drgGrouper';
 import { runQcForCase } from '../../engines/qcEngine';
 import { runRealtimeAudit } from '../../engines/auditEngine';
-import { generateExcelBuffer, parseTabularOrXmlFile } from '../../engines/docGenerator';
+import { decodeUploadFilename, generateExcelBuffer, parseTabularOrXmlFile } from '../../engines/docGenerator';
 
 const router = Router();
 const uploadMem = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
@@ -1411,6 +1411,32 @@ router.get('/settlement/import/template', requireAuth, async (_req, res, next) =
   }
 });
 
+router.get('/settlement/import/template-xml', requireAuth, async (_req, res) => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<SettlementRecords>
+  <Record>
+    <结算ID>SETL20260031</结算ID>
+    <病案号>BA202600031</病案号>
+    <患者姓名>张三</患者姓名>
+    <医保分组编码>HB13</医保分组编码>
+    <医保分组名称>肝胆胰大手术伴并发症(CC)</医保分组名称>
+    <医保结算金额>45500</医保结算金额>
+  </Record>
+  <Record>
+    <结算ID>SETL20260032</结算ID>
+    <病案号>BA202600032</病案号>
+    <患者姓名>张强</患者姓名>
+    <医保分组编码>HB15</医保分组编码>
+    <医保分组名称>肝胆胰大手术不伴并发症</医保分组名称>
+    <医保结算金额>35200</医保结算金额>
+  </Record>
+</SettlementRecords>
+`;
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="settlement-import-template.xml"');
+  res.send(xml);
+});
+
 router.get('/settlement/import/batches', requireAuth, async (_req, res, next) => {
   try {
     const db = getDb();
@@ -1427,13 +1453,17 @@ router.post('/settlement/import', requireAuth, uploadMem.single('file'), async (
     const pointRate = Number(req.body?.pointRate || 13300);
     const rateMode = String(req.body?.rateMode || 'point_value');
     let format: 'xlsx' | 'xml' | 'csv' = 'xlsx';
-    let fileName = req.file?.originalname || 'manual_batch.xlsx';
+    let fileName = decodeUploadFilename(req.file?.originalname || 'manual_batch.xlsx');
     let parsedRows: Array<{ rowNo: number; data: Record<string, any> }> = [];
 
     if (req.file) {
       const parsed = await parseTabularOrXmlFile(req.file.buffer, fileName);
       format = parsed.format;
       parsedRows = parsed.rows;
+      if (parsedRows.length === 0) {
+        res.status(400).json({ code: 400, msg: '未从上传文件中解析到有效数据行，请检查文件格式与表头（支持标准 Excel/CSV/XML 及 Excel 另存 XML）' });
+        return;
+      }
     } else if (Array.isArray(req.body?.rows)) {
       parsedRows = req.body.rows.map((d: any, idx: number) => ({ rowNo: idx + 1, data: d }));
     } else {
@@ -1451,15 +1481,15 @@ router.post('/settlement/import', requireAuth, uploadMem.single('file'), async (
     await db.transaction(async () => {
       for (const r of parsedRows) {
         const d = r.data;
-        const setlId = String(d['结算ID'] || d.setl_id || '').trim();
-        const medcasno = String(d['病案号'] || d.medcasno || '').trim();
-        const psnName = String(d['患者姓名'] || d.psn_name || '').trim();
-        const nhsaDrg = String(d['医保分组编码'] || d.nhsa_drg_code || '').trim();
-        const nhsaDrgName = String(d['医保分组名称'] || d.nhsa_drg_name || nhsaDrg).trim();
-        const rawAmt = Number(d['医保结算金额'] ?? d.nhsa_pay_amt);
+        const setlId = String(d['结算ID'] || d['结算流水号'] || d.setl_id || d.setlId || '').trim();
+        const medcasno = String(d['病案号'] || d['病案编号'] || d.medcasno || '').trim();
+        const psnName = String(d['患者姓名'] || d['患者'] || d.psn_name || d.psnName || '').trim();
+        const nhsaDrg = String(d['医保分组编码'] || d['DRG编码'] || d['医保DRG'] || d.nhsa_drg_code || d.drg_code || '').trim();
+        const nhsaDrgName = String(d['医保分组名称'] || d['DRG名称'] || d.nhsa_drg_name || nhsaDrg).trim();
+        const rawAmt = Number(d['医保结算金额'] ?? d['结算金额'] ?? d['医保支付金额'] ?? d.nhsa_pay_amt ?? d.pay_amt);
 
-        const matchedCase = setlId
-          ? await db.queryOne<any>('SELECT * FROM case_record WHERE setl_id = ? OR medcasno = ?', [setlId, medcasno])
+        const matchedCase = (setlId || medcasno)
+          ? await db.queryOne<any>('SELECT * FROM case_record WHERE (setl_id = ? AND ? != \'\') OR (medcasno = ? AND ? != \'\')', [setlId, setlId, medcasno, medcasno])
           : null;
 
         let errReason: string | null = null;
@@ -1558,7 +1588,8 @@ router.post('/settlement/appeals', requireAuth, uploadAppealFiles.array('files',
     const c = await db.queryOne<any>('SELECT * FROM case_record WHERE setl_id = ? OR medcasno = ?', [rec.setl_id, rec.medcasno]);
     const files = ((req.files as Express.Multer.File[]) || []).map((f) => ({
       fileId: f.filename,
-      originalName: f.originalname,
+      originalName: decodeUploadFilename(f.originalname),
+      mimeType: f.mimetype,
       size: f.size,
       url: `/api/drg/settlement/appeals/files/${f.filename}`,
     }));
@@ -1604,6 +1635,10 @@ router.get('/settlement/appeals/files/:fileId', requireAuth, (req, res) => {
   const fullPath = path.join(env.uploadDir, 'settlement-appeals', safeName);
   if (!fs.existsSync(fullPath)) {
     res.status(404).json({ code: 404, msg: '附件不存在' });
+    return;
+  }
+  if (req.query.inline === '1' || req.query.inline === 'true') {
+    res.sendFile(fullPath);
     return;
   }
   res.download(fullPath);

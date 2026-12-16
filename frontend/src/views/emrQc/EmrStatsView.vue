@@ -41,25 +41,73 @@
         <!-- Item 24 -->
         <el-tab-pane label="医生首页质量分析" name="doctor">
           <div class="filter-bar">
-            <el-select v-model="docDeptFilter" clearable size="small" placeholder="按科室筛选医生" style="width: 170px" @change="loadDoctorQuality">
+            <el-date-picker v-model="docQuery.startDate" type="date" value-format="YYYY-MM-DD" size="small" placeholder="开始日期" style="width: 135px" clearable @change="loadDoctorQuality" />
+            <el-date-picker v-model="docQuery.endDate" type="date" value-format="YYYY-MM-DD" size="small" placeholder="结束日期" style="width: 135px" clearable @change="loadDoctorQuality" />
+            <el-select v-model="docQuery.deptCode" clearable size="small" placeholder="按科室筛选医生" style="width: 155px" @change="loadDoctorQuality">
               <el-option v-for="d in hpData.byDept || []" :key="d.deptCode" :label="d.deptName" :value="d.deptCode" />
             </el-select>
-            <el-button type="primary" size="small" @click="loadDoctorQuality">筛选</el-button>
-            <el-button type="warning" plain size="small" style="margin-left: auto" @click="downloadFile('/api/emr-qc/stats/doctor-quality/export', '医生首页质量分析.xlsx')">导出医生质量数据</el-button>
+            <el-select v-model="docQuery.ruleCode" clearable size="small" placeholder="按校验规则筛选" style="width: 190px" @change="loadDoctorQuality">
+              <el-option v-for="r in hpData.byRule || []" :key="r.ruleCode" :label="`${r.ruleCode} ${r.ruleName}`" :value="r.ruleCode" />
+            </el-select>
+            <el-button type="primary" size="small" @click="loadDoctorQuality">查询筛选</el-button>
+            <el-button size="small" plain @click="resetDoctorFilter">重置</el-button>
+            <el-button type="warning" plain size="small" style="margin-left: auto" @click="exportDoctorQuality">导出医生质量数据</el-button>
           </div>
           <EChartBox title="临床医生病案首页合格率与问题数对比（TOP 15）" :option="docPassOpt" height="230px" style="margin-bottom: 12px" />
           <el-table :data="docData" border size="small">
-            <el-table-column prop="doctorName" label="医生姓名" width="120" />
-            <el-table-column prop="deptName" label="所属科室" width="150" />
-            <el-table-column prop="totalCases" label="书写病案数" width="110" />
-            <el-table-column prop="issueCases" label="存在问题病案数" width="130" />
-            <el-table-column prop="issueCount" label="问题总项次" width="110" />
-            <el-table-column prop="passRate" label="医生首页合格率(%)" width="140" />
+            <el-table-column prop="doctorName" label="医生姓名" width="110" />
+            <el-table-column prop="deptName" label="所属科室" width="145" />
+            <el-table-column prop="totalCases" label="书写病案数" width="105" />
+            <el-table-column prop="issueCases" label="存在问题病案数" width="125" />
+            <el-table-column prop="issueCount" label="问题总项次" width="105" />
+            <el-table-column prop="passRate" label="医生首页合格率(%)" width="140">
+              <template #default="{ row }">
+                <el-tag size="small" :type="Number(row.passRate) >= 85 ? 'success' : Number(row.passRate) >= 70 ? 'warning' : 'danger'">{{ row.passRate }}%</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="多层钻取查看" width="175" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="openDoctorDrill(row, true)">问题病例钻取</el-button>
+                <el-button link type="info" size="small" @click="openDoctorDrill(row, false)">全部病例</el-button>
+              </template>
+            </el-table-column>
           </el-table>
         </el-tab-pane>
 
-        <!-- Item 25: 病案工作量分析（支持人工录入） -->
+        <!-- Item 25: 病案工作量与工作效率分析（支持人工录入） -->
         <el-tab-pane label="病案工作量分析（含人工录入）" name="workload">
+          <div class="kpi-grid" style="margin-bottom: 12px">
+            <div class="kpi-card"><div class="kpi-label">参与质控/编目人员</div><div class="kpi-value blue">{{ wlData.efficiencySummary?.coderCount ?? 0 }} 人</div></div>
+            <div class="kpi-card"><div class="kpi-label">累计质控/编目工作量</div><div class="kpi-value">{{ wlData.efficiencySummary?.totalCases ?? 0 }} 份</div><div class="kpi-sub">累计工时 {{ wlData.efficiencySummary?.totalHours ?? 0 }} 小时</div></div>
+            <div class="kpi-card"><div class="kpi-label">全院平均工作效率</div><div class="kpi-value green">{{ wlData.efficiencySummary?.avgCasesPerHour ?? 0 }} 份/小时</div><div class="kpi-sub">平均单份耗时 {{ wlData.efficiencySummary?.avgMinutesPerCase ?? 0 }} 分钟</div></div>
+            <div class="kpi-card"><div class="kpi-label">抽样互查核查完成率</div><div class="kpi-value blue">{{ wlData.efficiencySummary?.sampleCompletionRate ?? 100 }}%</div></div>
+          </div>
+
+          <EChartBox title="病案质控工作量与工作效率分析（处理份数 vs 时均效率）" :option="wlEffOpt" height="230px" style="margin-bottom: 12px" />
+
+          <div style="font-weight: 600; font-size: 13px; margin: 4px 0 8px">质控人员综合工作量与工作效率排行（系统自动统计 + 人工录入合并）</div>
+          <el-table :data="wlData.efficiencyList || []" border size="small" style="margin-bottom: 14px">
+            <el-table-column prop="coderName" label="质控/编码人员" width="130" />
+            <el-table-column prop="deptName" label="所属部门" width="120" />
+            <el-table-column prop="manualCases" label="人工录入病案数" width="120" />
+            <el-table-column prop="annotationCount" label="在线批注次数" width="110" />
+            <el-table-column label="抽样互查(完成/分配)" width="145">
+              <template #default="{ row }">{{ row.sampledCompleted }} / {{ row.sampledAssigned }}</template>
+            </el-table-column>
+            <el-table-column prop="totalWorkloadCases" label="综合工作量(份)" width="115" />
+            <el-table-column prop="effectiveHours" label="折算工时(h)" width="100" />
+            <el-table-column prop="casesPerHour" label="工作效率(份/时)" width="120">
+              <template #default="{ row }"><b style="color: #0f6f9f">{{ row.casesPerHour }}</b></template>
+            </el-table-column>
+            <el-table-column prop="avgMinutesPerCase" label="单份耗时(分钟)" width="115" />
+            <el-table-column label="效率评级" width="90">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.efficiencyLevel === '高效' ? 'success' : row.efficiencyLevel === '良好' ? 'primary' : 'warning'">{{ row.efficiencyLevel }}</el-tag>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div style="font-weight: 600; font-size: 13px; margin: 4px 0 8px">人工工作量录入与明细台账</div>
           <div class="filter-bar">
             <el-input v-model="wlForm.stat_month" size="small" placeholder="统计月份如 2026-12" style="width: 140px" />
             <el-input v-model="wlForm.coder_name" size="small" placeholder="质控/编码员姓名" style="width: 140px" />
@@ -69,11 +117,13 @@
             <el-button type="primary" size="small" @click="addWorkload">+ 人工录入工作量</el-button>
           </div>
           <el-table :data="wlData.manualRecords" border size="small">
-            <el-table-column prop="stat_month" label="统计月份" width="100" />
-            <el-table-column prop="coder_name" label="人员姓名" width="130" />
-            <el-table-column prop="dept_name" label="所属部门" width="140" />
-            <el-table-column prop="manual_cases" label="编目/质控病案数" width="135" />
-            <el-table-column prop="review_hours" label="累计工时(小时)" width="125" />
+            <el-table-column prop="stat_month" label="统计月份" width="95" />
+            <el-table-column prop="coder_name" label="人员姓名" width="125" />
+            <el-table-column prop="dept_name" label="所属部门" width="120" />
+            <el-table-column prop="manual_cases" label="编目/质控病案数" width="125" />
+            <el-table-column prop="review_hours" label="累计工时(小时)" width="115" />
+            <el-table-column prop="casesPerHour" label="时均效率(份/时)" width="120" />
+            <el-table-column prop="avgMinutesPerCase" label="平均耗时(分/份)" width="120" />
             <el-table-column prop="remark" label="备注说明" />
           </el-table>
         </el-tab-pane>
@@ -103,14 +153,19 @@
       </el-tabs>
     </div>
 
-    <el-dialog v-model="drillVisible" :title="`问题病案下钻明细 — ${drillTitle}`" width="760px">
+    <el-dialog v-model="drillVisible" :title="`病案下钻明细 — ${drillTitle}`" width="880px">
+      <div v-if="drillExportUrl" style="margin-bottom: 10px; display: flex; justify-content: flex-end">
+        <el-button type="warning" plain size="small" @click="downloadFile(drillExportUrl, '病案下钻明细.xlsx')">导出下钻病例 Excel</el-button>
+      </div>
       <el-table :data="drillCases" border size="small" max-height="420">
-        <el-table-column prop="medcasno" label="病案号" width="120" />
+        <el-table-column prop="medcasno" label="病案号" width="115" />
+        <el-table-column prop="ipt_otp_no" label="住院号" width="115" />
         <el-table-column prop="psn_name" label="患者姓名" width="85" />
-        <el-table-column prop="dscg_dept_name" label="科室" width="120" />
+        <el-table-column prop="dscg_dept_name" label="科室" width="115" />
         <el-table-column prop="doctor_name" label="医生" width="80" />
-        <el-table-column prop="rule_name" label="质控规则" width="170" show-overflow-tooltip />
-        <el-table-column prop="message" label="具体问题" show-overflow-tooltip />
+        <el-table-column prop="adm_time" label="入院时间" width="145" />
+        <el-table-column prop="rule_name" label="质控规则" width="160" show-overflow-tooltip />
+        <el-table-column prop="message" label="具体问题" min-width="180" show-overflow-tooltip />
       </el-table>
     </el-dialog>
   </div>
@@ -124,15 +179,16 @@ import EChartBox from '../../components/EChartBox.vue';
 
 const tab = ref('homepage');
 const hpQuery = reactive({ startDate: '', endDate: '', ruleCode: '' });
-const docDeptFilter = ref('');
+const docQuery = reactive({ startDate: '', endDate: '', deptCode: '', ruleCode: '' });
 const hpData = ref<any>({ byDept: [], byRule: [], trend: [], drillCases: [] });
 const docData = ref<any[]>([]);
-const wlData = ref<any>({ manualRecords: [] });
+const wlData = ref<any>({ manualRecords: [], efficiencyList: [], efficiencySummary: {} });
 const grpData = ref<any>({ summary: {}, list: [] });
 const wlForm = reactive({ stat_month: '2026-12', coder_name: '病案室张编码员', manual_cases: 120, review_hours: 42, remark: '12月中旬专项人工编目复核' });
 const drillVisible = ref(false);
 const drillTitle = ref('');
 const drillCases = ref<any[]>([]);
+const drillExportUrl = ref('');
 
 async function loadHomepage() {
   const hp = await api.get('/api/emr-qc/stats/homepage-quality', { params: hpQuery });
@@ -140,8 +196,31 @@ async function loadHomepage() {
 }
 
 async function loadDoctorQuality() {
-  const doc = await api.get('/api/emr-qc/stats/doctor-quality', { params: docDeptFilter.value ? { deptCode: docDeptFilter.value } : {} });
+  const params: Record<string, string> = {};
+  if (docQuery.deptCode) params.deptCode = docQuery.deptCode;
+  if (docQuery.startDate) params.startDate = docQuery.startDate;
+  if (docQuery.endDate) params.endDate = docQuery.endDate;
+  if (docQuery.ruleCode) params.ruleCode = docQuery.ruleCode;
+  const doc = await api.get('/api/emr-qc/stats/doctor-quality', { params });
   docData.value = doc.data.data;
+}
+
+function resetDoctorFilter() {
+  docQuery.startDate = '';
+  docQuery.endDate = '';
+  docQuery.deptCode = '';
+  docQuery.ruleCode = '';
+  loadDoctorQuality();
+}
+
+function exportDoctorQuality() {
+  const qs = new URLSearchParams();
+  if (docQuery.deptCode) qs.set('deptCode', docQuery.deptCode);
+  if (docQuery.startDate) qs.set('startDate', docQuery.startDate);
+  if (docQuery.endDate) qs.set('endDate', docQuery.endDate);
+  if (docQuery.ruleCode) qs.set('ruleCode', docQuery.ruleCode);
+  const q = qs.toString();
+  downloadFile(`/api/emr-qc/stats/doctor-quality/export${q ? `?${q}` : ''}`, '医生首页质量分析.xlsx');
 }
 
 async function openDeptDrill(row: any) {
@@ -150,6 +229,23 @@ async function openDeptDrill(row: any) {
   });
   drillTitle.value = `${row.deptName}（共 ${resp.data.data.drillCases?.length || 0} 条质控问题）`;
   drillCases.value = resp.data.data.drillCases || [];
+  drillExportUrl.value = '';
+  drillVisible.value = true;
+}
+
+async function openDoctorDrill(row: any, onlyIssues: boolean) {
+  const params: Record<string, string> = {
+    doctorCode: row.doctorCode,
+    onlyIssues: onlyIssues ? '1' : '0',
+  };
+  if (docQuery.deptCode) params.deptCode = docQuery.deptCode;
+  if (docQuery.startDate) params.startDate = docQuery.startDate;
+  if (docQuery.endDate) params.endDate = docQuery.endDate;
+  if (docQuery.ruleCode) params.ruleCode = docQuery.ruleCode;
+  const resp = await api.get('/api/emr-qc/stats/doctor-quality/cases', { params });
+  drillCases.value = resp.data.data || [];
+  drillTitle.value = `${row.doctorName}（${row.deptName} · ${onlyIssues ? '问题病例' : '全部病例'} ${drillCases.value.length} 条）`;
+  drillExportUrl.value = `/api/emr-qc/stats/doctor-quality/cases/export?${new URLSearchParams(params).toString()}`;
   drillVisible.value = true;
 }
 
@@ -199,6 +295,24 @@ const docPassOpt = computed(() => {
     series: [
       { name: '合格率(%)', type: 'bar', data: top.map((d: any) => d.passRate), itemStyle: { color: '#2684ff' } },
       { name: '问题项次', type: 'line', yAxisIndex: 1, data: top.map((d: any) => d.issueCount), itemStyle: { color: '#ef4444' } },
+    ],
+  };
+});
+
+const wlEffOpt = computed(() => {
+  const rows = wlData.value.efficiencyList || [];
+  return {
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['综合工作量(份)', '工作效率(份/小时)'], top: 0 },
+    grid: { left: 48, right: 48, top: 32, bottom: 32 },
+    xAxis: { type: 'category', data: rows.map((r: any) => r.coderName) },
+    yAxis: [
+      { type: 'value', name: '份数' },
+      { type: 'value', name: '份/小时' },
+    ],
+    series: [
+      { name: '综合工作量(份)', type: 'bar', barMaxWidth: 36, data: rows.map((r: any) => r.totalWorkloadCases), itemStyle: { color: '#2684ff' } },
+      { name: '工作效率(份/小时)', type: 'line', yAxisIndex: 1, smooth: true, data: rows.map((r: any) => r.casesPerHour), itemStyle: { color: '#16a34a' } },
     ],
   };
 });

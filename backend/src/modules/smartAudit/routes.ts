@@ -8,6 +8,7 @@ import { getDb, fromJson, toJson, nowStr } from '../../db/adapter';
 import { requireAuth, recordAuditLog } from '../../middleware/authMiddleware';
 import { runRealtimeAudit } from '../../engines/auditEngine';
 import {
+  decodeUploadFilename,
   generateExcelBuffer,
   parseTabularOrXmlFile,
   generateSelfCheckReportPdfBuffer,
@@ -146,23 +147,28 @@ router.get('/realtime/pre-discharge/:caseId', requireAuth, async (req, res, next
 router.get('/warnings', requireAuth, async (req, res, next) => {
   try {
     const db = getDb();
-    const { itemName, ruleCode, alertLevel, sevDeg, deptCode, doctorCode, poolarea, startDate, endDate, keyword } = req.query;
-    let sql = 'SELECT * FROM audit_violation WHERE 1=1';
+    const { itemName, ruleCode, alertLevel, sevDeg, deptCode, doctorCode, insutype, poolarea, startDate, endDate, keyword } = req.query;
+    let sql = `SELECT av.*, COALESCE(c.insutype, '310') AS insutype, c.ipt_otp_no
+      FROM audit_violation av
+      LEFT JOIN case_record c ON av.case_id = c.id
+      WHERE 1=1`;
     const params: any[] = [];
-    if (itemName) { sql += ' AND item_name LIKE ?'; params.push(`%${itemName}%`); }
-    if (ruleCode) { sql += ' AND rule_code = ?'; params.push(String(ruleCode)); }
-    if (alertLevel && alertLevel !== 'all') { sql += ' AND alert_level = ?'; params.push(String(alertLevel)); }
-    if (sevDeg && sevDeg !== 'all') { sql += ' AND sev_deg = ?'; params.push(String(sevDeg)); }
-    if (deptCode) { sql += ' AND dept_code = ?'; params.push(String(deptCode)); }
-    if (doctorCode) { sql += ' AND doctor_code = ?'; params.push(String(doctorCode)); }
-    if (poolarea) { sql += ' AND poolarea_name LIKE ?'; params.push(`%${poolarea}%`); }
-    if (startDate) { sql += ' AND fee_ocur_time >= ?'; params.push(String(startDate)); }
-    if (endDate) { sql += ' AND fee_ocur_time <= ?'; params.push(`${endDate} 23:59:59`); }
+    if (itemName) { sql += ' AND av.item_name LIKE ?'; params.push(`%${itemName}%`); }
+    if (ruleCode) { sql += ' AND av.rule_code LIKE ?'; params.push(`%${ruleCode}%`); }
+    if (alertLevel && alertLevel !== 'all') { sql += ' AND av.alert_level = ?'; params.push(String(alertLevel)); }
+    if (sevDeg && sevDeg !== 'all') { sql += ' AND av.sev_deg = ?'; params.push(String(sevDeg)); }
+    if (deptCode) { sql += ' AND av.dept_code = ?'; params.push(String(deptCode)); }
+    if (doctorCode) { sql += ' AND av.doctor_code = ?'; params.push(String(doctorCode)); }
+    if (insutype && insutype !== 'all') { sql += " AND COALESCE(c.insutype, '310') = ?"; params.push(String(insutype)); }
+    if (poolarea) { sql += ' AND av.poolarea_name LIKE ?'; params.push(`%${poolarea}%`); }
+    if (startDate) { sql += ' AND av.fee_ocur_time >= ?'; params.push(String(startDate)); }
+    if (endDate) { sql += ' AND av.fee_ocur_time <= ?'; params.push(`${endDate} 23:59:59`); }
     if (keyword) {
-      sql += ' AND (psn_name LIKE ? OR medcasno LIKE ? OR rule_name LIKE ? OR item_name LIKE ?)';
-      params.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`);
+      sql += ' AND (av.psn_name LIKE ? OR av.medcasno LIKE ? OR c.ipt_otp_no LIKE ? OR av.rule_name LIKE ? OR av.item_name LIKE ?)';
+      const kw = `%${keyword}%`;
+      params.push(kw, kw, kw, kw, kw);
     }
-    sql += ' ORDER BY created_at DESC LIMIT 200';
+    sql += ' ORDER BY av.created_at DESC LIMIT 200';
     const rows = await db.query<any>(sql, params);
     res.json({
       code: 200,
@@ -292,13 +298,22 @@ router.get('/bills/template', requireAuth, async (_req, res, next) => {
 router.get('/bills', requireAuth, async (req, res, next) => {
   try {
     const db = getDb();
-    const { billSource, dispatchStatus, importStatus, deptCode, doctorCode } = req.query;
+    const { billSource, dispatchStatus, importStatus, deptCode, doctorCode, onlyDispatched } = req.query;
     let sql = 'SELECT * FROM violation_bill WHERE 1=1';
     const params: any[] = [];
     if (billSource && billSource !== 'all') { sql += ' AND bill_source = ?'; params.push(String(billSource)); }
     if (dispatchStatus && dispatchStatus !== 'all') { sql += ' AND dispatch_status = ?'; params.push(String(dispatchStatus)); }
     if (importStatus && importStatus !== 'all') { sql += ' AND import_status = ?'; params.push(String(importStatus)); }
-    if (deptCode) { sql += ' AND dept_code = ?'; params.push(String(deptCode)); }
+    if (onlyDispatched === '1' || onlyDispatched === 'true') {
+      sql += " AND dispatch_status IN ('dispatched','appealed','ybb_approved','deducted')";
+    }
+    if (deptCode) {
+      sql += ' AND dept_code = ?';
+      params.push(String(deptCode));
+    } else if (req.user?.roleCode === 'clinician' && req.user.deptCode) {
+      sql += ' AND dept_code = ?';
+      params.push(req.user.deptCode);
+    }
     if (doctorCode) { sql += ' AND doctor_code = ?'; params.push(String(doctorCode)); }
     sql += ' ORDER BY created_at DESC';
     const bills = await db.query<any>(sql, params);
@@ -322,7 +337,7 @@ router.post('/bills/import', requireAuth, uploadMem.single('file'), async (req, 
     const billSource = String(req.body?.billSource || 'municipal'); // provincial | provincial_remote | municipal
     let parsedRows: Array<{ rowNo: number; data: Record<string, any> }> = [];
     if (req.file) {
-      const parsed = await parseTabularOrXmlFile(req.file.buffer, req.file.originalname);
+      const parsed = await parseTabularOrXmlFile(req.file.buffer, decodeUploadFilename(req.file.originalname));
       parsedRows = parsed.rows;
     } else if (Array.isArray(req.body?.rows)) {
       parsedRows = req.body.rows.map((d: any, idx: number) => ({ rowNo: idx + 1, data: d }));
@@ -457,7 +472,7 @@ router.post('/appeals', requireAuth, uploadViolationFiles.array('files', 6), asy
     }
     const attachments = ((req.files as Express.Multer.File[]) || []).map((f) => ({
       fileId: f.filename,
-      originalName: f.originalname,
+      originalName: decodeUploadFilename(f.originalname),
       mimeType: f.mimetype,
       size: f.size,
       url: `/api/smart-audit/appeals/files/${f.filename}`,
@@ -507,6 +522,135 @@ router.get('/appeals/files/:fileId', requireAuth, (req, res) => {
   const fullPath = path.join(env.uploadDir, 'violation-appeals', safeName);
   if (!fs.existsSync(fullPath)) {
     res.status(404).json({ code: 404, msg: '申诉材料文件不存在' });
+    return;
+  }
+  if (req.query.inline === '1' || req.query.inline === 'true') {
+    res.sendFile(fullPath);
+    return;
+  }
+  res.download(fullPath);
+});
+
+// Item 80: 临床医生 HIS 工作站 — 独立嵌入查询与申诉接口（支持 HIS 无缝嵌入及站内医生工作站视角）
+router.get('/his-workstation/meta', async (_req, res, next) => {
+  try {
+    const db = getDb();
+    const depts = await db.query<any>('SELECT code, name FROM sys_dept ORDER BY code ASC');
+    const doctors = await db.query<any>(
+      `SELECT d.code, d.name, d.title, d.dept_code, dep.name AS dept_name,
+        (SELECT COUNT(*) FROM violation_bill vb WHERE vb.doctor_code = d.code AND vb.dispatch_status = 'dispatched') AS pending_count,
+        (SELECT COUNT(*) FROM violation_bill vb WHERE vb.doctor_code = d.code AND vb.dispatch_status IN ('dispatched','appealed','ybb_approved','deducted')) AS total_dispatched
+       FROM sys_doctor d LEFT JOIN sys_dept dep ON d.dept_code = dep.code
+       ORDER BY pending_count DESC, total_dispatched DESC, d.code ASC`
+    );
+    res.json({ code: 200, data: { depts, doctors } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/his-workstation/bills', async (req, res, next) => {
+  try {
+    const db = getDb();
+    const { deptCode, doctorCode, status = 'all', keyword } = req.query;
+    let sql = `SELECT vb.*, c.ipt_otp_no, c.main_diag_name, c.drg_code, c.adm_time, c.dscg_time
+      FROM violation_bill vb
+      LEFT JOIN case_record c ON vb.case_id = c.id
+      WHERE vb.dispatch_status IN ('dispatched','appealed','ybb_approved','deducted')`;
+    const params: any[] = [];
+    if (deptCode && deptCode !== 'all') { sql += ' AND vb.dept_code = ?'; params.push(String(deptCode)); }
+    if (doctorCode && doctorCode !== 'all') { sql += ' AND vb.doctor_code = ?'; params.push(String(doctorCode)); }
+    if (status && status !== 'all') { sql += ' AND vb.dispatch_status = ?'; params.push(String(status)); }
+    if (keyword) {
+      sql += ' AND (vb.bill_no LIKE ? OR vb.medcasno LIKE ? OR vb.psn_name LIKE ? OR vb.rule_name LIKE ? OR vb.item_name LIKE ?)';
+      const kw = `%${keyword}%`;
+      params.push(kw, kw, kw, kw, kw);
+    }
+    sql += ' ORDER BY CASE vb.dispatch_status WHEN \'dispatched\' THEN 1 WHEN \'appealed\' THEN 2 ELSE 3 END, vb.updated_at DESC';
+    const bills = await db.query<any>(sql, params);
+    const appeals = await db.query<any>('SELECT * FROM violation_appeal ORDER BY created_at DESC');
+    const appealMap = new Map<string, any>();
+    for (const a of appeals) appealMap.set(a.bill_id, { ...a, attachments: fromJson(a.attachments_json, []) });
+
+    const list = bills.map((b) => ({ ...b, appeal: appealMap.get(b.id) || null }));
+    const summary = {
+      total: list.length,
+      pendingAppeal: list.filter((b) => b.dispatch_status === 'dispatched').length,
+      appealed: list.filter((b) => b.dispatch_status === 'appealed').length,
+      approved: list.filter((b) => b.dispatch_status === 'ybb_approved').length,
+      deducted: list.filter((b) => b.dispatch_status === 'deducted').length,
+      totalSuspectedAmt: round2(list.reduce((s, b) => s + Number(b.suspected_amt || 0), 0)),
+    };
+    res.json({ code: 200, data: { summary, list } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/his-workstation/assist/:billId', async (req, res, next) => {
+  try {
+    const db = getDb();
+    const bill = await db.queryOne<any>('SELECT * FROM violation_bill WHERE id = ?', [String(req.params.billId)]);
+    if (!bill) {
+      res.status(404).json({ code: 404, msg: '违规单不存在' });
+      return;
+    }
+    const rule = await db.queryOne<any>('SELECT * FROM audit_rule WHERE rule_code = ?', [bill.rule_code]);
+    res.json({
+      code: 200,
+      data: {
+        billNo: bill.bill_no,
+        medcasno: bill.medcasno,
+        psnName: bill.psn_name,
+        appealFocus: `针对规则「${bill.rule_name}」涉及项目「${bill.item_name}」（疑点金额 ¥${bill.suspected_amt}）的临床合理性举证`,
+        appealAdvice: rule?.appeal_guide || '建议结合病程记录、检验检查报告及最新版临床诊疗指南说明该项目的医学必要性。',
+        suggestedMaterials: ['住院首次病程记录/手术记录截图', '对应检验检查阳性结果报告单', '高值用药/耗材患者知情同意书', '主诊医师签字情况说明（Word/图片）'],
+        draftTemplate: `患者${bill.psn_name}（病案号：${bill.medcasno}）因病情需要，在${bill.dept_name}住院期间经临床评估确需使用「${bill.item_name}」，符合临床指南规范及适应症要求，特附上相关检验及病历佐证材料申请复核免扣。`,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/his-workstation/appeals', uploadViolationFiles.array('files', 6), async (req, res, next) => {
+  try {
+    const db = getDb();
+    const { billId, appealFocus = '', appealAdvice = '', appealContent = '', doctorCode = '', doctorName = '' } = req.body || {};
+    const bill = await db.queryOne<any>('SELECT * FROM violation_bill WHERE id = ?', [billId]);
+    if (!bill) {
+      res.status(404).json({ code: 404, msg: '违规单不存在' });
+      return;
+    }
+    const attachments = ((req.files as Express.Multer.File[]) || []).map((f) => ({
+      fileId: f.filename,
+      originalName: decodeUploadFilename(f.originalname),
+      mimeType: f.mimetype,
+      size: f.size,
+      url: `/api/smart-audit/his-workstation/files/${f.filename}`,
+    }));
+    const id = `VA_${uuid().slice(0, 8).toUpperCase()}`;
+    const now = nowStr();
+    await db.execute(
+      `INSERT INTO violation_appeal (id,bill_id,case_id,medcasno,psn_name,doctor_code,doctor_name,appeal_focus,appeal_advice,appeal_content,attachments_json,status,ybb_comment,reviewed_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',NULL,NULL,?,?)`,
+      [id, billId, bill.case_id, bill.medcasno, bill.psn_name, doctorCode || bill.doctor_code, doctorName || bill.doctor_name || 'HIS临床医师', appealFocus, appealAdvice, appealContent || '临床医师通过 HIS 工作站提交申诉材料申请复核', toJson(attachments), now, now]
+    );
+    await db.execute("UPDATE violation_bill SET dispatch_status = 'appealed', updated_at = ? WHERE id = ?", [now, billId]);
+    res.json({ code: 200, msg: 'HIS 工作站申诉材料已提交至医保办审核', data: { id, attachments } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/his-workstation/files/:fileId', (req, res) => {
+  const safeName = path.basename(String(req.params.fileId));
+  const fullPath = path.join(env.uploadDir, 'violation-appeals', safeName);
+  if (!fs.existsSync(fullPath)) {
+    res.status(404).json({ code: 404, msg: '申诉材料文件不存在' });
+    return;
+  }
+  if (req.query.inline === '1' || req.query.inline === 'true') {
+    res.sendFile(fullPath);
     return;
   }
   res.download(fullPath);

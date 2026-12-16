@@ -6,6 +6,7 @@
         <p>支持省本级/省异地/市本级违规单导入及失败修正、人工录入纸质扣款单、分发科室医生、申诉辅助建议与图片/Word上传、医保办审核下载及扣款台账</p>
       </div>
       <div class="page-header-actions">
+        <el-button size="small" type="success" plain @click="openHisEmbed">打开 HIS 医生工作站（嵌入页）</el-button>
         <el-button size="small" plain @click="downloadFile('/api/smart-audit/bills/template', '医保违规单导入模板.xlsx')">下载违规单模板</el-button>
         <el-button size="small" type="primary" plain @click="manualDialog = true">+ 人工录入纸质扣款单</el-button>
       </div>
@@ -64,7 +65,69 @@
           </el-table>
         </el-tab-pane>
 
-        <!-- Tab 2: 扣款管理台账 (Item 83) -->
+        <!-- Tab 2: HIS 医生工作站（待申诉违规单）(Item 80) -->
+        <el-tab-pane label="HIS 医生工作站（待申诉违规单）" name="his_doctor">
+          <div class="qc-callout" style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px">
+            <div>
+              <b>HIS 临床医生工作站视角：</b>临床医生可直接通过 HIS 工作站实时接收医保办分发至本科室/本人的待申诉违规单，一键生成申诉材料并上传图片/Word 佐证。
+            </div>
+            <el-button type="primary" size="small" @click="openHisEmbed">独立窗口打开 HIS 医生嵌入页 (/embed/his-appeals)</el-button>
+          </div>
+
+          <div class="kpi-grid" style="margin-bottom: 12px">
+            <div class="kpi-card"><div class="kpi-label">已分发违规单总数</div><div class="kpi-value blue">{{ hisSummary.total ?? 0 }}</div></div>
+            <div class="kpi-card"><div class="kpi-label">待医生提交申诉</div><div class="kpi-value amber">{{ hisSummary.pendingAppeal ?? 0 }}</div></div>
+            <div class="kpi-card"><div class="kpi-label">已申诉待医保办审</div><div class="kpi-value blue">{{ hisSummary.appealed ?? 0 }}</div></div>
+            <div class="kpi-card"><div class="kpi-label">申诉通过 / 已扣款</div><div class="kpi-value green">{{ hisSummary.approved ?? 0 }} / <span style="color:#f5222d">{{ hisSummary.deducted ?? 0 }}</span></div></div>
+          </div>
+
+          <div class="filter-bar">
+            <el-select v-model="hisQuery.deptCode" size="small" style="width: 145px" @change="loadHisWorkstation">
+              <el-option label="全部临床科室" value="all" />
+              <el-option v-for="d in hisDepts" :key="d.code" :label="d.name" :value="d.code" />
+            </el-select>
+            <el-select v-model="hisQuery.doctorCode" filterable size="small" style="width: 185px" @change="loadHisWorkstation">
+              <el-option label="全部临床医生" value="all" />
+              <el-option v-for="doc in hisDoctors" :key="doc.code" :label="`${doc.name} (${doc.dept_name || doc.dept_code}) · 待申诉${doc.pending_count}`" :value="doc.code" />
+            </el-select>
+            <el-select v-model="hisQuery.status" size="small" style="width: 135px" @change="loadHisWorkstation">
+              <el-option label="全部申诉状态" value="all" />
+              <el-option label="待临床申诉" value="dispatched" />
+              <el-option label="已提交待审核" value="appealed" />
+              <el-option label="申诉通过免扣" value="ybb_approved" />
+              <el-option label="已认定扣款" value="deducted" />
+            </el-select>
+            <el-input v-model="hisQuery.keyword" size="small" placeholder="违规单号/病案号/患者/项目" style="width: 190px" clearable @keyup.enter="loadHisWorkstation" />
+            <el-button type="primary" size="small" @click="loadHisWorkstation">刷新 HIS 待办</el-button>
+          </div>
+
+          <el-table :data="hisBills" border size="small">
+            <el-table-column prop="bill_no" label="违规单号" width="125" />
+            <el-table-column prop="medcasno" label="病案号" width="110" />
+            <el-table-column prop="ipt_otp_no" label="住院号" width="110" />
+            <el-table-column prop="psn_name" label="患者姓名" width="82" />
+            <el-table-column prop="dept_name" label="科室" width="110" />
+            <el-table-column prop="doctor_name" label="责任医师" width="85" />
+            <el-table-column prop="rule_name" label="触发违规规则" min-width="175" show-overflow-tooltip />
+            <el-table-column prop="item_name" label="涉及项目" width="130" show-overflow-tooltip />
+            <el-table-column prop="suspected_amt" label="疑点金额" width="88" />
+            <el-table-column label="处理状态" width="112">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.dispatch_status === 'ybb_approved' ? 'success' : row.dispatch_status === 'deducted' ? 'danger' : row.dispatch_status === 'dispatched' ? 'warning' : 'primary'">
+                  {{ dispLabel(row.dispatch_status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="150" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="row.dispatch_status === 'dispatched'" link type="primary" size="small" @click="openAppealModal(row)">HIS 在线申诉</el-button>
+                <el-button v-if="row.appeal" link type="success" size="small" @click="openReviewModal(row)">查看申诉进度</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
+        <!-- Tab 3: 扣款管理台账 (Item 83) -->
         <el-tab-pane label="单据扣款管理" name="deductions">
           <div class="kpi-grid">
             <div class="kpi-card"><div class="kpi-label">违规单扣款总额</div><div class="kpi-value red">¥{{ deducts.totalBillDeductAmt ?? 0 }}</div></div>
@@ -122,14 +185,30 @@
     </el-dialog>
 
     <!-- YBB Appeal Review & File Download Dialog (Item 82) -->
-    <el-dialog v-model="reviewDialog" title="医保办审核申诉材料与附件下载" width="540px">
+    <el-dialog v-model="reviewDialog" title="医保办审核申诉材料与附件下载" width="580px" @closed="clearRevPreviews">
       <el-form label-width="95px" size="small">
         <el-form-item label="调整申诉正文"><el-input v-model="revForm.appealContent" type="textarea" :rows="3" /></el-form-item>
         <el-form-item label="医保办审核意见"><el-input v-model="revForm.ybbComment" type="textarea" :rows="2" /></el-form-item>
-        <el-form-item label="已传附件下载" v-if="revAttachments.length">
-          <el-button v-for="f in revAttachments" :key="f.fileId" size="small" link type="primary" @click="downloadFile(f.url, f.originalName)">
-            下载 {{ f.originalName }}
-          </el-button>
+        <el-form-item label="申诉佐证材料" v-if="revAttachments.length">
+          <div style="display: flex; flex-direction: column; gap: 8px; width: 100%">
+            <div v-if="revImagePreviews.length" style="display: flex; flex-wrap: wrap; gap: 8px">
+              <div v-for="img in revImagePreviews" :key="img.fileId" style="border: 1px solid #e4e7ed; border-radius: 6px; padding: 5px; text-align: center">
+                <el-image
+                  :src="img.blobUrl"
+                  :preview-src-list="revImagePreviews.map((x) => x.blobUrl)"
+                  preview-teleported
+                  fit="cover"
+                  style="width: 96px; height: 72px; border-radius: 4px; cursor: zoom-in; display: block"
+                />
+                <el-button size="small" link type="primary" @click="downloadFile(img.url, img.originalName)">下载</el-button>
+              </div>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <el-button v-for="f in revAttachments" :key="f.fileId" size="small" link type="primary" @click="downloadFile(f.url, f.originalName)">
+                下载 {{ f.originalName }}
+              </el-button>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="审核结论">
           <el-radio-group v-model="revForm.status">
@@ -147,16 +226,24 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage } from 'element-plus';
-import { api, downloadFile } from '../../api/client';
+import { api, downloadFile, fetchBlobUrl } from '../../api/client';
+import { useAuthStore } from '../../stores/auth';
 
+const auth = useAuthStore();
 const tab = ref('bills');
 const importSource = ref('municipal');
 const sourceFilter = ref('all');
 const bills = ref<any[]>([]);
 const selectedIds = ref<string[]>([]);
 const deducts = ref<any>({ billDeducts: [], auditDeducts: [] });
+
+const hisDepts = ref<any[]>([]);
+const hisDoctors = ref<any[]>([]);
+const hisQuery = reactive({ deptCode: 'all', doctorCode: 'all', status: 'all', keyword: '' });
+const hisSummary = ref<any>({});
+const hisBills = ref<any[]>([]);
 
 const manualDialog = ref(false);
 const mForm = reactive({ medcasno: 'BA202600035', psn_name: '纸质扣款患者', rule_name: '纸质医保稽核扣款项', item_name: '人血白蛋白注射液', suspected_amt: 860, deduction_amt: 860 });
@@ -170,6 +257,38 @@ const appealFiles = ref<File[]>([]);
 const reviewDialog = ref(false);
 const revForm = reactive({ id: '', appealContent: '', ybbComment: '核查病历依据充分，同意申诉免扣', status: 'approved' });
 const revAttachments = ref<any[]>([]);
+const revImagePreviews = ref<Array<{ fileId: string; originalName: string; url: string; blobUrl: string }>>([]);
+
+function clearRevPreviews() {
+  for (const img of revImagePreviews.value) {
+    if (img.blobUrl) URL.revokeObjectURL(img.blobUrl);
+  }
+  revImagePreviews.value = [];
+}
+
+onBeforeUnmount(clearRevPreviews);
+
+function openHisEmbed() {
+  const qs = new URLSearchParams();
+  if (hisQuery.doctorCode && hisQuery.doctorCode !== 'all') qs.set('doctorCode', hisQuery.doctorCode);
+  else if (auth.user?.doctorCode) qs.set('doctorCode', auth.user.doctorCode);
+  if (hisQuery.deptCode && hisQuery.deptCode !== 'all') qs.set('deptCode', hisQuery.deptCode);
+  else if (auth.user?.deptCode) qs.set('deptCode', auth.user.deptCode);
+  const query = qs.toString();
+  window.open(`/embed/his-appeals${query ? `?${query}` : ''}`, '_blank');
+}
+
+async function loadHisMeta() {
+  const mRes = await api.get('/api/smart-audit/his-workstation/meta');
+  hisDepts.value = mRes.data.data.depts || [];
+  hisDoctors.value = mRes.data.data.doctors || [];
+}
+
+async function loadHisWorkstation() {
+  const res = await api.get('/api/smart-audit/his-workstation/bills', { params: hisQuery });
+  hisSummary.value = res.data.data.summary || {};
+  hisBills.value = res.data.data.list || [];
+}
 
 function srcLabel(s: string) {
   return s === 'provincial' ? '省本级' : s === 'provincial_remote' ? '省异地' : s === 'municipal' ? '市本级' : '纸质录入';
@@ -182,6 +301,7 @@ async function loadAll() {
   const [bRes, dRes] = await Promise.all([
     api.get('/api/smart-audit/bills', { params: { billSource: sourceFilter.value } }),
     api.get('/api/smart-audit/deductions'),
+    loadHisWorkstation(),
   ]);
   bills.value = bRes.data.data;
   deducts.value = dRes.data.data;
@@ -237,13 +357,29 @@ async function submitAppeal() {
   await loadAll();
 }
 
-function openReviewModal(row: any) {
+async function openReviewModal(row: any) {
+  clearRevPreviews();
   revForm.id = row.appeal.id;
   revForm.appealContent = row.appeal.appeal_content;
   revForm.ybbComment = row.appeal.ybb_comment || '核查佐证材料齐全，予以通过';
   revForm.status = 'approved';
   revAttachments.value = row.appeal.attachments || [];
   reviewDialog.value = true;
+  const loaded: Array<{ fileId: string; originalName: string; url: string; blobUrl: string }> = [];
+  for (const f of revAttachments.value) {
+    const name = String(f?.originalName || f?.fileId || '').toLowerCase();
+    const mime = String(f?.mimeType || '').toLowerCase();
+    if (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(name)) {
+      try {
+        const sep = String(f.url).includes('?') ? '&' : '?';
+        const blobUrl = await fetchBlobUrl(`${f.url}${sep}inline=1`);
+        loaded.push({ fileId: f.fileId, originalName: f.originalName || f.fileId, url: f.url, blobUrl });
+      } catch {
+        // skip
+      }
+    }
+  }
+  revImagePreviews.value = loaded;
 }
 
 async function submitReview() {
@@ -253,5 +389,13 @@ async function submitReview() {
   await loadAll();
 }
 
-onMounted(loadAll);
+onMounted(async () => {
+  if (auth.user?.roleCode === 'clinician') {
+    if (auth.user.deptCode) hisQuery.deptCode = auth.user.deptCode;
+    if (auth.user.doctorCode) hisQuery.doctorCode = auth.user.doctorCode;
+    tab.value = 'his_doctor';
+  }
+  await loadHisMeta();
+  await loadAll();
+});
 </script>

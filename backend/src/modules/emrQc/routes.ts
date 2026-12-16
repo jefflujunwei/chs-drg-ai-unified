@@ -424,14 +424,27 @@ router.get('/stats/doctor-quality', requireAuth, async (req, res, next) => {
   try {
     const db = getDb();
     const deptCode = req.query.deptCode ? String(req.query.deptCode) : null;
-    let sql = `SELECT c.doctor_code AS doctorCode, c.doctor_name AS doctorName, c.dscg_dept_name AS deptName,
+    const startDate = req.query.startDate ? String(req.query.startDate) : null;
+    const endDate = req.query.endDate ? String(req.query.endDate) : null;
+    const ruleCode = req.query.ruleCode ? String(req.query.ruleCode) : null;
+
+    const joinParams: any[] = [];
+    let issueJoin = `LEFT JOIN qc_issue i ON i.case_id = c.id AND i.domain = 'emr'`;
+    if (ruleCode) {
+      issueJoin += ' AND i.rule_code = ?';
+      joinParams.push(ruleCode);
+    }
+
+    let sql = `SELECT c.doctor_code AS doctorCode, c.doctor_name AS doctorName, c.dscg_dept_code AS deptCode, c.dscg_dept_name AS deptName,
       COUNT(DISTINCT c.id) AS totalCases, COUNT(DISTINCT i.case_id) AS issueCases, COUNT(i.id) AS issueCount
-      FROM case_record c LEFT JOIN qc_issue i ON i.case_id = c.id AND i.domain = 'emr'
+      FROM case_record c ${issueJoin}
       WHERE c.year_tag = '2026'`;
-    const params: any[] = [];
-    if (deptCode) { sql += ' AND c.dscg_dept_code = ?'; params.push(deptCode); }
-    sql += ' GROUP BY c.doctor_code, c.doctor_name, c.dscg_dept_name ORDER BY issueCount DESC';
-    const rows = await db.query<any>(sql, params);
+    const whereParams: any[] = [];
+    if (deptCode) { sql += ' AND c.dscg_dept_code = ?'; whereParams.push(deptCode); }
+    if (startDate) { sql += ' AND c.adm_time >= ?'; whereParams.push(startDate); }
+    if (endDate) { sql += ' AND c.adm_time <= ?'; whereParams.push(`${endDate} 23:59:59`); }
+    sql += ' GROUP BY c.doctor_code, c.doctor_name, c.dscg_dept_code, c.dscg_dept_name ORDER BY issueCount DESC, totalCases DESC';
+    const rows = await db.query<any>(sql, [...joinParams, ...whereParams]);
     res.json({
       code: 200,
       data: rows.map((r) => ({ ...r, passRate: Number(r.totalCases) > 0 ? round2(((Number(r.totalCases) - Number(r.issueCases)) / Number(r.totalCases)) * 100) : 100 })),
@@ -441,18 +454,127 @@ router.get('/stats/doctor-quality', requireAuth, async (req, res, next) => {
   }
 });
 
-router.get('/stats/doctor-quality/export', requireAuth, async (_req, res, next) => {
+router.get('/stats/doctor-quality/cases', requireAuth, async (req, res, next) => {
   try {
     const db = getDb();
-    const rows = await db.query<any>(
-      `SELECT c.doctor_name AS doctorName, c.dscg_dept_name AS deptName, COUNT(DISTINCT c.id) AS totalCases, COUNT(DISTINCT i.case_id) AS issueCases
-       FROM case_record c LEFT JOIN qc_issue i ON i.case_id = c.id AND i.domain = 'emr' WHERE c.year_tag = '2026' GROUP BY c.doctor_name, c.dscg_dept_name`
-    );
+    const doctorCode = req.query.doctorCode ? String(req.query.doctorCode) : null;
+    const deptCode = req.query.deptCode ? String(req.query.deptCode) : null;
+    const startDate = req.query.startDate ? String(req.query.startDate) : null;
+    const endDate = req.query.endDate ? String(req.query.endDate) : null;
+    const ruleCode = req.query.ruleCode ? String(req.query.ruleCode) : null;
+    const onlyIssues = req.query.onlyIssues !== '0' && req.query.onlyIssues !== 'false';
+
+    const joinParams: any[] = [];
+    let joinSql = onlyIssues
+      ? `JOIN qc_issue i ON i.case_id = c.id AND i.domain = 'emr'`
+      : `LEFT JOIN qc_issue i ON i.case_id = c.id AND i.domain = 'emr'`;
+    if (ruleCode) {
+      joinSql += ' AND i.rule_code = ?';
+      joinParams.push(ruleCode);
+    }
+
+    let sql = `SELECT c.id AS case_id, c.medcasno, c.ipt_otp_no, c.psn_name, c.dscg_dept_name, c.doctor_code, c.doctor_name, c.adm_time, c.dscg_time, c.main_diag_name, c.drg_code, c.total_fee,
+      COALESCE(i.rule_code, 'PASS') AS rule_code, COALESCE(i.rule_name, '质控合格') AS rule_name, COALESCE(i.severity, 'pass') AS severity, COALESCE(i.message, '未检出首页质控问题') AS message
+      FROM case_record c ${joinSql}
+      WHERE c.year_tag = '2026'`;
+    const whereParams: any[] = [];
+    if (doctorCode) { sql += ' AND c.doctor_code = ?'; whereParams.push(doctorCode); }
+    if (deptCode) { sql += ' AND c.dscg_dept_code = ?'; whereParams.push(deptCode); }
+    if (startDate) { sql += ' AND c.adm_time >= ?'; whereParams.push(startDate); }
+    if (endDate) { sql += ' AND c.adm_time <= ?'; whereParams.push(`${endDate} 23:59:59`); }
+    sql += ' ORDER BY c.adm_time DESC LIMIT 120';
+
+    const rows = await db.query<any>(sql, [...joinParams, ...whereParams]);
+    res.json({ code: 200, data: rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/stats/doctor-quality/cases/export', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const doctorCode = req.query.doctorCode ? String(req.query.doctorCode) : null;
+    const deptCode = req.query.deptCode ? String(req.query.deptCode) : null;
+    const startDate = req.query.startDate ? String(req.query.startDate) : null;
+    const endDate = req.query.endDate ? String(req.query.endDate) : null;
+    const ruleCode = req.query.ruleCode ? String(req.query.ruleCode) : null;
+    const onlyIssues = req.query.onlyIssues !== '0' && req.query.onlyIssues !== 'false';
+
+    const joinParams: any[] = [];
+    let joinSql = onlyIssues
+      ? `JOIN qc_issue i ON i.case_id = c.id AND i.domain = 'emr'`
+      : `LEFT JOIN qc_issue i ON i.case_id = c.id AND i.domain = 'emr'`;
+    if (ruleCode) {
+      joinSql += ' AND i.rule_code = ?';
+      joinParams.push(ruleCode);
+    }
+
+    let sql = `SELECT c.medcasno, c.ipt_otp_no, c.psn_name, c.dscg_dept_name, c.doctor_name, c.adm_time, c.main_diag_name, c.drg_code,
+      COALESCE(i.rule_code, 'PASS') AS rule_code, COALESCE(i.rule_name, '质控合格') AS rule_name, COALESCE(i.message, '未检出首页质控问题') AS message
+      FROM case_record c ${joinSql}
+      WHERE c.year_tag = '2026'`;
+    const whereParams: any[] = [];
+    if (doctorCode) { sql += ' AND c.doctor_code = ?'; whereParams.push(doctorCode); }
+    if (deptCode) { sql += ' AND c.dscg_dept_code = ?'; whereParams.push(deptCode); }
+    if (startDate) { sql += ' AND c.adm_time >= ?'; whereParams.push(startDate); }
+    if (endDate) { sql += ' AND c.adm_time <= ?'; whereParams.push(`${endDate} 23:59:59`); }
+    sql += ' ORDER BY c.adm_time DESC';
+
+    const rows = await db.query<any>(sql, [...joinParams, ...whereParams]);
+    const buf = await generateExcelBuffer('医生首页质量下钻病例', [
+      { header: '病案号', key: 'medcasno', width: 15 },
+      { header: '住院号', key: 'ipt_otp_no', width: 15 },
+      { header: '患者姓名', key: 'psn_name', width: 12 },
+      { header: '所属科室', key: 'dscg_dept_name', width: 16 },
+      { header: '医生姓名', key: 'doctor_name', width: 12 },
+      { header: '入院时间', key: 'adm_time', width: 18 },
+      { header: '主要诊断', key: 'main_diag_name', width: 22 },
+      { header: 'DRG分组', key: 'drg_code', width: 10 },
+      { header: '质控规则', key: 'rule_name', width: 24 },
+      { header: '具体问题', key: 'message', width: 34 },
+    ], rows);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="doctor-quality-drill-cases.xlsx"');
+    res.send(buf);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/stats/doctor-quality/export', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const deptCode = req.query.deptCode ? String(req.query.deptCode) : null;
+    const startDate = req.query.startDate ? String(req.query.startDate) : null;
+    const endDate = req.query.endDate ? String(req.query.endDate) : null;
+    const ruleCode = req.query.ruleCode ? String(req.query.ruleCode) : null;
+
+    const joinParams: any[] = [];
+    let issueJoin = `LEFT JOIN qc_issue i ON i.case_id = c.id AND i.domain = 'emr'`;
+    if (ruleCode) {
+      issueJoin += ' AND i.rule_code = ?';
+      joinParams.push(ruleCode);
+    }
+    let sql = `SELECT c.doctor_name AS doctorName, c.dscg_dept_name AS deptName, COUNT(DISTINCT c.id) AS totalCases, COUNT(DISTINCT i.case_id) AS issueCases, COUNT(i.id) AS issueCount
+       FROM case_record c ${issueJoin} WHERE c.year_tag = '2026'`;
+    const whereParams: any[] = [];
+    if (deptCode) { sql += ' AND c.dscg_dept_code = ?'; whereParams.push(deptCode); }
+    if (startDate) { sql += ' AND c.adm_time >= ?'; whereParams.push(startDate); }
+    if (endDate) { sql += ' AND c.adm_time <= ?'; whereParams.push(`${endDate} 23:59:59`); }
+    sql += ' GROUP BY c.doctor_name, c.dscg_dept_name ORDER BY issueCount DESC';
+
+    const rows = (await db.query<any>(sql, [...joinParams, ...whereParams])).map((r) => ({
+      ...r,
+      passRate: Number(r.totalCases) > 0 ? round2(((Number(r.totalCases) - Number(r.issueCases)) / Number(r.totalCases)) * 100) : 100,
+    }));
     const buf = await generateExcelBuffer('医生首页质量分析', [
       { header: '医生姓名', key: 'doctorName', width: 14 },
       { header: '所属科室', key: 'deptName', width: 18 },
       { header: '病例数', key: 'totalCases', width: 12 },
       { header: '问题病例数', key: 'issueCases', width: 14 },
+      { header: '问题总项次', key: 'issueCount', width: 14 },
+      { header: '首页合格率(%)', key: 'passRate', width: 16 },
     ], rows);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="doctor-homepage-quality.xlsx"');
@@ -462,7 +584,7 @@ router.get('/stats/doctor-quality/export', requireAuth, async (_req, res, next) 
   }
 });
 
-// Item 25: 病案工作量分析（含人工录入工作量统计）
+// Item 25: 病案工作量与工作效率分析（含系统自动统计 + 人工录入工作量统计）
 router.get('/stats/workload', requireAuth, async (_req, res, next) => {
   try {
     const db = getDb();
@@ -473,7 +595,82 @@ router.get('/stats/workload', requireAuth, async (_req, res, next) => {
     const sampleStats = await db.query<any>(
       `SELECT reviewer_code AS coderCode, reviewer_name AS coderName, COUNT(*) AS assignedCount, SUM(CASE WHEN check_status != 'pending' THEN 1 ELSE 0 END) AS completedCount FROM qc_sample_item GROUP BY reviewer_code, reviewer_name`
     );
-    res.json({ code: 200, data: { manualRecords: manual, autoStats, sampleStats } });
+
+    const coderMap = new Map<string, any>();
+    const ensureCoder = (name: string, code: string, dept = '病案统计科') => {
+      const key = name || code || '未命名质控员';
+      if (!coderMap.has(key)) {
+        coderMap.set(key, {
+          coderCode: code || key,
+          coderName: key,
+          deptName: dept,
+          manualCases: 0,
+          reviewHours: 0,
+          annotationCount: 0,
+          sampledAssigned: 0,
+          sampledCompleted: 0,
+        });
+      }
+      return coderMap.get(key);
+    };
+
+    for (const m of manual) {
+      const rec = ensureCoder(m.coder_name, m.coder_code, m.dept_name || '病案统计科');
+      rec.manualCases += Number(m.manual_cases || 0);
+      rec.reviewHours = round2(rec.reviewHours + Number(m.review_hours || 0));
+    }
+    for (const a of autoStats) {
+      const rec = ensureCoder(a.coderName, a.coderCode, '质控审核组');
+      rec.annotationCount += Number(a.annotationCount || 0);
+    }
+    for (const s of sampleStats) {
+      const rec = ensureCoder(s.coderName, s.coderCode, '抽样互查组');
+      rec.sampledAssigned += Number(s.assignedCount || 0);
+      rec.sampledCompleted += Number(s.completedCount || 0);
+    }
+
+    const efficiencyList = Array.from(coderMap.values()).map((c) => {
+      const totalCases = c.manualCases + c.annotationCount + c.sampledCompleted;
+      const effectiveHours = c.reviewHours > 0 ? c.reviewHours : round2(Math.max(1, totalCases * 0.25));
+      const casesPerHour = effectiveHours > 0 ? round2(totalCases / effectiveHours) : 0;
+      const avgMinutesPerCase = totalCases > 0 ? round2((effectiveHours * 60) / totalCases) : 0;
+      const completionRate = c.sampledAssigned > 0 ? round2((c.sampledCompleted / c.sampledAssigned) * 100) : 100;
+      const efficiencyLevel = casesPerHour >= 3.2 ? '高效' : casesPerHour >= 2.2 ? '良好' : '常规';
+      return {
+        ...c,
+        totalWorkloadCases: totalCases,
+        effectiveHours,
+        casesPerHour,
+        avgMinutesPerCase,
+        completionRate,
+        efficiencyLevel,
+      };
+    }).sort((a, b) => b.casesPerHour - a.casesPerHour);
+
+    const totalCasesAll = efficiencyList.reduce((s, r) => s + r.totalWorkloadCases, 0);
+    const totalHoursAll = round2(efficiencyList.reduce((s, r) => s + r.effectiveHours, 0));
+    const totalAssigned = efficiencyList.reduce((s, r) => s + r.sampledAssigned, 0);
+    const totalCompleted = efficiencyList.reduce((s, r) => s + r.sampledCompleted, 0);
+    const efficiencySummary = {
+      coderCount: efficiencyList.length,
+      totalCases: totalCasesAll,
+      totalHours: totalHoursAll,
+      avgCasesPerHour: totalHoursAll > 0 ? round2(totalCasesAll / totalHoursAll) : 0,
+      avgMinutesPerCase: totalCasesAll > 0 ? round2((totalHoursAll * 60) / totalCasesAll) : 0,
+      sampleCompletionRate: totalAssigned > 0 ? round2((totalCompleted / totalAssigned) * 100) : 100,
+    };
+
+    const manualWithEff = manual.map((m) => {
+      const cases = Number(m.manual_cases || 0);
+      const hrs = Number(m.review_hours || 0);
+      return {
+        ...m,
+        casesPerHour: hrs > 0 ? round2(cases / hrs) : 0,
+        avgMinutesPerCase: cases > 0 && hrs > 0 ? round2((hrs * 60) / cases) : 0,
+      };
+    });
+
+    res.json({ code: 200, data: { manualRecords: manualWithEff, autoStats, sampleStats, efficiencyList, efficiencySummary } });
   } catch (err) {
     next(err);
   }

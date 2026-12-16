@@ -32,18 +32,27 @@
         <el-checkbox v-model="q.isDoubtful" @change="loadLists">疑问病例</el-checkbox>
         <el-checkbox v-model="q.emrInconsistent" @change="loadLists">与病案不一致</el-checkbox>
         <el-checkbox v-model="q.isHemodialysis" @change="loadLists">血液透析清单</el-checkbox>
-        <el-input v-model="q.keyword" size="small" placeholder="姓名/病案号/结算ID/DRG" style="width: 190px" clearable @keyup.enter="loadLists" />
+        <el-input v-model="q.keyword" size="small" placeholder="姓名/病案号/住院号/住院医师/结算ID/DRG" style="width: 245px" clearable @keyup.enter="loadLists" />
         <el-button type="primary" size="small" @click="loadLists">筛选</el-button>
       </div>
 
       <el-table :data="list" border size="small" @selection-change="(rows: any[]) => (selectedIds = rows.map((r) => r.id))">
         <el-table-column type="selection" width="42" />
-        <el-table-column prop="setl_id" label="结算ID" width="130" />
-        <el-table-column prop="medcasno" label="病案号" width="115" />
-        <el-table-column prop="psn_name" label="患者姓名" width="85" />
-        <el-table-column prop="dept_name" label="科室" width="120" />
-        <el-table-column prop="drg_code" label="DRG组" width="80" />
-        <el-table-column prop="total_fee" label="总费用" width="92" />
+        <el-table-column prop="setl_id" label="结算ID" width="125" />
+        <el-table-column prop="medcasno" label="病案号" width="110" />
+        <el-table-column prop="ipt_otp_no" label="住院号" width="110" />
+        <el-table-column prop="psn_name" label="患者姓名" width="80" />
+        <el-table-column prop="dept_name" label="科室" width="110" show-overflow-tooltip />
+        <el-table-column prop="doctor_name" label="住院医师" width="85" />
+        <el-table-column label="病例类型" width="85">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.case_type === 'high' ? 'danger' : row.case_type === 'low' ? 'warning' : 'success'">
+              {{ caseTypeLabel(row.case_type) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="drg_code" label="DRG组" width="76" />
+        <el-table-column prop="total_fee" label="总费用" width="88" />
         <el-table-column label="预计结余" width="92">
           <template #default="{ row }">
             <span :style="{ color: Number(row.est_surplus) >= 0 ? '#16a34a' : '#f5222d', fontWeight: 600 }">{{ row.est_surplus }}</span>
@@ -88,6 +97,23 @@
           <div v-if="detail.prevReadmCase" class="qc-callout">
             <b>31天再入院关联上次病例：</b>病案号 {{ detail.prevReadmCase.medcasno }}（入院 {{ detail.prevReadmCase.adm_time }}，主诊 {{ detail.prevReadmCase.main_diag_name }}，分组 {{ detail.prevReadmCase.drg_code }}）
           </div>
+          <el-descriptions title="清单基本信息" :column="3" border size="small" style="margin-bottom: 12px">
+            <el-descriptions-item label="患者信息">
+              {{ detail.setlList.psn_name }} / {{ detail.caseInfo?.gend === '2' ? '女' : '男' }} / {{ detail.caseInfo?.age || '--' }}岁
+            </el-descriptions-item>
+            <el-descriptions-item label="病案号">{{ detail.setlList.medcasno }}</el-descriptions-item>
+            <el-descriptions-item label="住院号">{{ detail.setlList.ipt_otp_no || detail.caseInfo?.ipt_otp_no || '--' }}</el-descriptions-item>
+            <el-descriptions-item label="住院医师">{{ detail.setlList.doctor_name || detail.caseInfo?.doctor_name || '--' }}</el-descriptions-item>
+            <el-descriptions-item label="出院科室">{{ detail.setlList.dept_name }}（{{ detail.caseInfo?.ward_name || '病区' }}）</el-descriptions-item>
+            <el-descriptions-item label="病例类型">
+              <el-tag size="small" :type="detail.setlList.case_type === 'high' ? 'danger' : detail.setlList.case_type === 'low' ? 'warning' : 'success'">
+                {{ caseTypeLabel(detail.setlList.case_type) }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="医保类型">{{ insuTypeLabel(detail.caseInfo?.insutype) }}</el-descriptions-item>
+            <el-descriptions-item label="住院起止时间">{{ detail.caseInfo?.adm_time || '--' }} ~ {{ detail.caseInfo?.dscg_time || '在院' }}</el-descriptions-item>
+            <el-descriptions-item label="结算流水号">{{ detail.setlList.setl_id }}</el-descriptions-item>
+          </el-descriptions>
           <div class="kpi-grid">
             <div class="kpi-card"><div class="kpi-label">入组 DRG</div><div class="kpi-value blue">{{ detail.setlList.drg_code || '未入组' }}</div><div class="kpi-sub">RW={{ detail.setlList.rw }}</div></div>
             <div class="kpi-card"><div class="kpi-label">住院总费用</div><div class="kpi-value">¥{{ detail.setlList.total_fee }}</div></div>
@@ -104,6 +130,18 @@
               </div>
             </div>
           </div>
+          <div style="font-weight: 600; font-size: 13px; margin: 4px 0 8px">清单项目级费用明细（共 {{ detail.fees?.length || 0 }} 项）</div>
+          <el-table :data="detail.fees || []" border size="small" max-height="240">
+            <el-table-column prop="hilist_code" label="项目编码" width="110" />
+            <el-table-column prop="hilist_name" label="费用项目名称" min-width="180" show-overflow-tooltip />
+            <el-table-column label="费用分类" width="100">
+              <template #default="{ row }">{{ feeCatLabel(row.fee_category) }}</template>
+            </el-table-column>
+            <el-table-column prop="pric" label="单价(元)" width="90" />
+            <el-table-column prop="cnt" label="数量" width="70" />
+            <el-table-column prop="det_item_fee_sumamt" label="金额(元)" width="100" />
+            <el-table-column prop="fee_ocur_time" label="发生时间" width="150" />
+          </el-table>
         </el-tab-pane>
 
         <el-tab-pane label="模拟分组与多结算切换" name="sim">
@@ -220,6 +258,27 @@ const customComboForm = reactive({ mainDiagCode: '', otherDiagCodes: [] as strin
 const customComboRes = ref<any>(null);
 const rejectDialog = ref(false);
 const rejectForm = reactive({ id: '', targetNodeSeq: 1, reason: '诊断手术编码需核对修改' });
+
+function caseTypeLabel(t: string) {
+  return t === 'high' ? '高倍率' : t === 'low' ? '低倍率' : t === 'ungrouped' ? '未入组' : '正常入组';
+}
+
+function insuTypeLabel(code: string) {
+  return code === '390' ? '居民医保' : code === '320' ? '公务员补助' : '职工医保';
+}
+
+function feeCatLabel(cat: string) {
+  const map: Record<string, string> = {
+    drug: '药品费',
+    consumable: '耗材费',
+    exam_lab: '检查检验费',
+    medical_service: '医疗服务费',
+    service: '医疗服务费',
+    nursing: '护理费',
+    tcm: '中医治疗费',
+  };
+  return map[cat] || cat || '其他费用';
+}
 
 async function loadLists() {
   const resp = await api.get('/api/setl-qc/lists', { params: q });

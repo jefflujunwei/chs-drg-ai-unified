@@ -22,20 +22,27 @@
 
         <!-- Item 45: 清单质量分析 -->
         <el-tab-pane label="清单质量分析" name="quality">
-          <div style="margin-bottom: 10px; display: flex; justify-content: flex-end">
-            <el-button type="warning" plain size="small" @click="downloadFile('/api/setl-qc/stats/quality/export', '清单质量问题分析.xlsx')">导出质量问题数据</el-button>
+          <div class="filter-bar">
+            <el-date-picker v-model="qFilter.startDate" type="date" value-format="YYYY-MM-DD" size="small" placeholder="开始日期" style="width: 140px" clearable @change="loadQuality" />
+            <el-date-picker v-model="qFilter.endDate" type="date" value-format="YYYY-MM-DD" size="small" placeholder="结束日期" style="width: 140px" clearable @change="loadQuality" />
+            <el-button type="primary" size="small" @click="loadQuality">查询趋势</el-button>
+            <el-button size="small" plain @click="resetQualityFilter">重置</el-button>
+            <el-button type="warning" plain size="small" style="margin-left: auto" @click="exportQuality">导出质量问题数据</el-button>
           </div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px">
             <EChartBox title="质控问题分类分布" :option="catOpt" height="250px" />
             <EChartBox title="问题清单变化趋势" :option="qTrendOpt" height="250px" />
           </div>
           <el-table :data="quality.drillCases" border size="small" max-height="300">
-            <el-table-column prop="medcasno" label="病案号" width="120" />
-            <el-table-column prop="psn_name" label="患者姓名" width="90" />
-            <el-table-column prop="dscg_dept_name" label="科室" width="120" />
-            <el-table-column prop="rule_code" label="规则编码" width="100" />
-            <el-table-column prop="rule_name" label="质控规则" min-width="180" />
-            <el-table-column prop="message" label="具体问题" min-width="220" />
+            <el-table-column prop="medcasno" label="病案号" width="115" />
+            <el-table-column prop="ipt_otp_no" label="住院号" width="115" />
+            <el-table-column prop="psn_name" label="患者姓名" width="85" />
+            <el-table-column prop="dscg_dept_name" label="科室" width="115" />
+            <el-table-column prop="adm_time" label="入院时间" width="145" />
+            <el-table-column prop="categoryLabel" label="问题分类" width="95" />
+            <el-table-column prop="rule_code" label="规则编码" width="95" />
+            <el-table-column prop="rule_name" label="质控规则" min-width="170" show-overflow-tooltip />
+            <el-table-column prop="message" label="具体问题" min-width="200" show-overflow-tooltip />
           </el-table>
         </el-tab-pane>
 
@@ -63,14 +70,37 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { api, downloadFile } from '../../api/client';
 import EChartBox from '../../components/EChartBox.vue';
 
 const tab = ref('overview');
 const ov = ref<any>({ pipelineStages: [] });
+const qFilter = reactive({ startDate: '', endDate: '' });
 const quality = ref<any>({ byCategory: [], trend: [], drillCases: [] });
 const ach = ref<any>({ summary: {}, byAdjustType: [], details: [] });
+
+async function loadQuality() {
+  const params: Record<string, string> = {};
+  if (qFilter.startDate) params.startDate = qFilter.startDate;
+  if (qFilter.endDate) params.endDate = qFilter.endDate;
+  const q = await api.get('/api/setl-qc/stats/quality', { params });
+  quality.value = q.data.data;
+}
+
+function resetQualityFilter() {
+  qFilter.startDate = '';
+  qFilter.endDate = '';
+  loadQuality();
+}
+
+function exportQuality() {
+  const qs = new URLSearchParams();
+  if (qFilter.startDate) qs.set('startDate', qFilter.startDate);
+  if (qFilter.endDate) qs.set('endDate', qFilter.endDate);
+  const q = qs.toString();
+  downloadFile(`/api/setl-qc/stats/quality/export${q ? `?${q}` : ''}`, '清单质量问题分析.xlsx');
+}
 
 const pipeOpt = computed(() => ({
   tooltip: { trigger: 'axis' },
@@ -81,7 +111,7 @@ const pipeOpt = computed(() => ({
 
 const catOpt = computed(() => ({
   tooltip: { trigger: 'item' },
-  series: [{ type: 'pie', radius: ['40%', '68%'], data: (quality.value.byCategory || []).map((c: any) => ({ name: c.category, value: c.count })) }],
+  series: [{ type: 'pie', radius: ['40%', '68%'], data: (quality.value.byCategory || []).map((c: any) => ({ name: c.categoryLabel || c.category, value: c.count })) }],
 }));
 
 const qTrendOpt = computed(() => ({

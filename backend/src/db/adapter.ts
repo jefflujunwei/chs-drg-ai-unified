@@ -226,6 +226,8 @@ export function fromJson<T>(raw: unknown, fallback: T): T {
 }
 
 export function nowStr(date: Date = new Date()): string {
+  // Always format in China Standard Time (Asia/Shanghai, UTC+8) regardless of host/container TZ
+  const cst = new Date(date.getTime() + 8 * 3600 * 1000);
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `${cst.getUTCFullYear()}-${pad(cst.getUTCMonth() + 1)}-${pad(cst.getUTCDate())} ${pad(cst.getUTCHours())}:${pad(cst.getUTCMinutes())}:${pad(cst.getUTCSeconds())}`;
 }

@@ -16,8 +16,11 @@
     </div>
 
     <div class="panel-card">
-      <el-table :data="list" border size="small" @selection-change="(rows: any[]) => (selectedIds = rows.map((r) => r.id))">
-        <el-table-column type="selection" width="44" />
+      <div style="font-size: 12px; color: #64748b; margin-bottom: 8px">
+        提示：仅「未归档」状态的结算清单支持勾选执行电子归档，已电子归档记录自动锁定防止重复归档。
+      </div>
+      <el-table :data="list" border size="small" @selection-change="(rows: any[]) => (selectedIds = rows.filter((r) => r.archive_status !== 'archived').map((r) => r.id))">
+        <el-table-column type="selection" width="44" :selectable="(row: any) => row.archive_status !== 'archived'" />
         <el-table-column prop="setl_id" label="结算ID" width="135" />
         <el-table-column prop="medcasno" label="病案号" width="120" />
         <el-table-column prop="psn_name" label="患者姓名" width="90" />
@@ -59,8 +62,13 @@ async function loadData() {
 }
 
 async function batchArchive() {
+  if (selectedIds.value.length === 0) {
+    ElMessage.warning('请先勾选未归档的结算清单');
+    return;
+  }
   const resp = await api.post('/api/setl-qc/archives/batch', { ids: selectedIds.value });
   ElMessage.success(resp.data.msg);
+  selectedIds.value = [];
   await loadData();
 }
 

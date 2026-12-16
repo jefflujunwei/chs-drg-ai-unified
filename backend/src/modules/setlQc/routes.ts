@@ -65,7 +65,7 @@ router.post('/generate', requireAuth, async (req, res, next) => {
 // ============================================================================
 async function querySetlLists(query: any) {
   const db = getDb();
-  let sql = `SELECT sl.*, c.readm_31days_flag, c.prev_case_id, c.act_ipt_days, c.adm_time, c.dscg_time, c.main_diag_code, c.main_diag_name, c.main_oper_code, c.main_oper_name,
+  let sql = `SELECT sl.*, c.ipt_otp_no, c.gend, c.age, c.insutype, c.ward_name, c.med_group_name, c.readm_31days_flag, c.prev_case_id, c.act_ipt_days, c.adm_time, c.dscg_time, c.main_diag_code, c.main_diag_name, c.main_oper_code, c.main_oper_name,
     (SELECT COUNT(*) FROM qc_issue q WHERE q.case_id = sl.case_id AND q.domain = 'setl' AND q.status = 'open') AS qc_issue_count
     FROM setl_list sl JOIN case_record c ON sl.case_id = c.id WHERE 1=1`;
   const params: any[] = [];
@@ -93,9 +93,18 @@ async function querySetlLists(query: any) {
     sql += ' AND sl.dept_code = ?';
     params.push(String(query.deptCode));
   }
+  if (query.iptNo) {
+    sql += ' AND c.ipt_otp_no LIKE ?';
+    params.push(`%${query.iptNo}%`);
+  }
+  if (query.doctorName) {
+    sql += ' AND sl.doctor_name LIKE ?';
+    params.push(`%${query.doctorName}%`);
+  }
   if (query.keyword) {
-    sql += ' AND (sl.psn_name LIKE ? OR sl.medcasno LIKE ? OR sl.setl_id LIKE ? OR sl.drg_code LIKE ?)';
-    params.push(`%${query.keyword}%`, `%${query.keyword}%`, `%${query.keyword}%`, `%${query.keyword}%`);
+    sql += ' AND (sl.psn_name LIKE ? OR sl.medcasno LIKE ? OR c.ipt_otp_no LIKE ? OR sl.doctor_name LIKE ? OR sl.setl_id LIKE ? OR sl.drg_code LIKE ?)';
+    const kw = `%${query.keyword}%`;
+    params.push(kw, kw, kw, kw, kw, kw);
   }
   sql += ' ORDER BY sl.updated_at DESC';
   return db.query<any>(sql, params);
@@ -132,9 +141,11 @@ router.get('/lists/export', requireAuth, async (req, res, next) => {
     const buf = await generateExcelBuffer('医保结算清单导出', [
       { header: '结算ID', key: 'setl_id', width: 16 },
       { header: '病案号', key: 'medcasno', width: 15 },
+      { header: '住院号', key: 'ipt_otp_no', width: 15 },
       { header: '患者姓名', key: 'psn_name', width: 12 },
       { header: '科室', key: 'dept_name', width: 16 },
-      { header: '主诊医生', key: 'doctor_name', width: 12 },
+      { header: '住院医师', key: 'doctor_name', width: 12 },
+      { header: '病例类型', key: 'case_type', width: 12 },
       { header: 'DRG组', key: 'drg_code', width: 10 },
       { header: 'RW', key: 'rw', width: 8 },
       { header: '总费用', key: 'total_fee', width: 12 },
@@ -184,7 +195,7 @@ router.get('/lists/:id', requireAuth, async (req, res, next) => {
     res.json({
       code: 200,
       data: {
-        setlList: { ...sl, is_read: 1 },
+        setlList: { ...sl, is_read: 1, ipt_otp_no: c?.ipt_otp_no || '' },
         caseInfo: c,
         prevReadmCase: prevCase,
         diags,
@@ -552,43 +563,82 @@ router.get('/stats/overview', requireAuth, async (_req, res, next) => {
   }
 });
 
+const QC_CATEGORY_LABELS: Record<string, string> = {
+  logic: '逻辑校验',
+  fee: '费用规范',
+  grouping: '入组影响',
+  coding: '编码规范',
+  completeness: '完整性校验',
+  normative: '书写规范',
+};
+
 router.get('/stats/quality', requireAuth, async (req, res, next) => {
   try {
     const db = getDb();
     const category = req.query.category ? String(req.query.category) : null;
     const deptCode = req.query.deptCode ? String(req.query.deptCode) : null;
-    const byCategory = await db.query<any>(`SELECT category, COUNT(*) AS count FROM qc_issue WHERE domain = 'setl' GROUP BY category ORDER BY count DESC`);
+    const startDate = req.query.startDate ? String(req.query.startDate) : null;
+    const endDate = req.query.endDate ? String(req.query.endDate) : null;
+
+    let dateSql = "WHERE i.domain = 'setl'";
+    const dateParams: any[] = [];
+    if (startDate) { dateSql += ' AND c.adm_time >= ?'; dateParams.push(startDate); }
+    if (endDate) { dateSql += ' AND c.adm_time <= ?'; dateParams.push(`${endDate} 23:59:59`); }
+
+    const rawByCategory = await db.query<any>(
+      `SELECT i.category, COUNT(*) AS count FROM qc_issue i JOIN case_record c ON i.case_id = c.id ${dateSql} GROUP BY i.category ORDER BY count DESC`,
+      dateParams
+    );
+    const byCategory = rawByCategory.map((r) => ({
+      ...r,
+      categoryLabel: QC_CATEGORY_LABELS[String(r.category)] || String(r.category),
+    }));
     const byDept = await db.query<any>(
-      `SELECT c.dscg_dept_code AS deptCode, c.dscg_dept_name AS deptName, COUNT(i.id) AS count FROM qc_issue i JOIN case_record c ON i.case_id = c.id WHERE i.domain = 'setl' GROUP BY c.dscg_dept_code, c.dscg_dept_name ORDER BY count DESC`
+      `SELECT c.dscg_dept_code AS deptCode, c.dscg_dept_name AS deptName, COUNT(i.id) AS count FROM qc_issue i JOIN case_record c ON i.case_id = c.id ${dateSql} GROUP BY c.dscg_dept_code, c.dscg_dept_name ORDER BY count DESC`,
+      dateParams
     );
     const trend = await db.query<any>(
-      `SELECT SUBSTR(c.adm_time, 1, 7) AS month, COUNT(i.id) AS issueCount FROM qc_issue i JOIN case_record c ON i.case_id = c.id WHERE i.domain = 'setl' GROUP BY SUBSTR(c.adm_time, 1, 7) ORDER BY month ASC`
+      `SELECT SUBSTR(c.adm_time, 1, 7) AS month, COUNT(i.id) AS issueCount, COUNT(DISTINCT i.case_id) AS issueListCount FROM qc_issue i JOIN case_record c ON i.case_id = c.id ${dateSql} GROUP BY SUBSTR(c.adm_time, 1, 7) ORDER BY month ASC`,
+      dateParams
     );
-    let drillSql = `SELECT i.*, c.medcasno, c.psn_name, c.dscg_dept_name, c.doctor_name FROM qc_issue i JOIN case_record c ON i.case_id = c.id WHERE i.domain = 'setl'`;
-    const params: any[] = [];
+    let drillSql = `SELECT i.*, c.medcasno, c.ipt_otp_no, c.psn_name, c.dscg_dept_name, c.doctor_name, c.adm_time FROM qc_issue i JOIN case_record c ON i.case_id = c.id ${dateSql}`;
+    const params: any[] = [...dateParams];
     if (category) { drillSql += ' AND i.category = ?'; params.push(category); }
     if (deptCode) { drillSql += ' AND c.dscg_dept_code = ?'; params.push(deptCode); }
-    const drillCases = await db.query<any>(`${drillSql} LIMIT 60`, params);
+    const drillCases = (await db.query<any>(`${drillSql} ORDER BY c.adm_time DESC LIMIT 80`, params)).map((r) => ({
+      ...r,
+      categoryLabel: QC_CATEGORY_LABELS[String(r.category)] || String(r.category),
+    }));
     res.json({ code: 200, data: { byCategory, byDept, trend, drillCases } });
   } catch (err) {
     next(err);
   }
 });
 
-router.get('/stats/quality/export', requireAuth, async (_req, res, next) => {
+router.get('/stats/quality/export', requireAuth, async (req, res, next) => {
   try {
     const db = getDb();
-    const rows = await db.query<any>(
-      `SELECT i.rule_code, i.rule_name, i.category, i.severity, c.medcasno, c.psn_name, c.dscg_dept_name, i.message FROM qc_issue i JOIN case_record c ON i.case_id = c.id WHERE i.domain = 'setl'`
-    );
+    const startDate = req.query.startDate ? String(req.query.startDate) : null;
+    const endDate = req.query.endDate ? String(req.query.endDate) : null;
+    let sql = `SELECT i.rule_code, i.rule_name, i.category, i.severity, c.medcasno, c.ipt_otp_no, c.psn_name, c.dscg_dept_name, c.adm_time, i.message FROM qc_issue i JOIN case_record c ON i.case_id = c.id WHERE i.domain = 'setl'`;
+    const params: any[] = [];
+    if (startDate) { sql += ' AND c.adm_time >= ?'; params.push(startDate); }
+    if (endDate) { sql += ' AND c.adm_time <= ?'; params.push(`${endDate} 23:59:59`); }
+    sql += ' ORDER BY c.adm_time DESC';
+    const rows = (await db.query<any>(sql, params)).map((r) => ({
+      ...r,
+      category: QC_CATEGORY_LABELS[String(r.category)] || String(r.category),
+    }));
     const buf = await generateExcelBuffer('结算清单质量分析', [
       { header: '规则编码', key: 'rule_code', width: 14 },
       { header: '规则名称', key: 'rule_name', width: 28 },
       { header: '问题分类', key: 'category', width: 12 },
       { header: '严重度', key: 'severity', width: 10 },
       { header: '病案号', key: 'medcasno', width: 14 },
+      { header: '住院号', key: 'ipt_otp_no', width: 14 },
       { header: '患者', key: 'psn_name', width: 10 },
       { header: '科室', key: 'dscg_dept_name', width: 14 },
+      { header: '入院时间', key: 'adm_time', width: 18 },
       { header: '问题详情', key: 'message', width: 34 },
     ], rows);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -665,11 +715,34 @@ router.post('/archives/batch', requireAuth, async (req, res, next) => {
   try {
     const db = getDb();
     const { ids = [] } = req.body || {};
-    const now = nowStr();
-    for (const id of ids as string[]) {
-      await db.execute("UPDATE setl_list SET archive_status = 'archived', archived_at = ?, updated_at = ? WHERE id = ?", [now, now, id]);
+    if (!Array.isArray(ids) || ids.length === 0) {
+      res.status(400).json({ code: 400, msg: '请选择需要归档的未归档结算清单' });
+      return;
     }
-    res.json({ code: 200, msg: `已独立电子化归档 ${ids.length} 份结算清单` });
+    const now = nowStr();
+    let archivedCount = 0;
+    let skippedCount = 0;
+    for (const id of ids as string[]) {
+      const existing = await db.queryOne<any>('SELECT archive_status FROM setl_list WHERE id = ?', [id]);
+      if (!existing || existing.archive_status === 'archived') {
+        skippedCount++;
+        continue;
+      }
+      await db.execute(
+        "UPDATE setl_list SET archive_status = 'archived', archived_at = ?, updated_at = ? WHERE id = ? AND archive_status != 'archived'",
+        [now, now, id]
+      );
+      archivedCount++;
+    }
+    if (archivedCount === 0) {
+      res.status(400).json({ code: 400, msg: `所选 ${skippedCount} 份清单均已完成电子归档，不可重复归档` });
+      return;
+    }
+    res.json({
+      code: 200,
+      msg: skippedCount > 0 ? `已电子化归档 ${archivedCount} 份清单（自动跳过 ${skippedCount} 份已归档记录）` : `已独立电子化归档 ${archivedCount} 份结算清单`,
+      data: { archivedCount, skippedCount, archivedAt: now },
+    });
   } catch (err) {
     next(err);
   }

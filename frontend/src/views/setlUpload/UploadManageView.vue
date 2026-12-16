@@ -48,13 +48,17 @@
 
           <el-table :data="list" border size="small" @selection-change="(rows: any[]) => (selectedIds = rows.map((r) => r.id))">
             <el-table-column type="selection" width="42" />
-            <el-table-column prop="setl_id" label="结算ID" width="130" />
-            <el-table-column prop="medcasno" label="病案号" width="115" />
-            <el-table-column prop="psn_name" label="姓名" width="80" />
-            <el-table-column prop="campus_name" label="院区" width="145" show-overflow-tooltip />
-            <el-table-column prop="doctor_name" label="主诊医生" width="85" />
-            <el-table-column prop="main_diag_name" label="主诊断" min-width="140" show-overflow-tooltip />
-            <el-table-column prop="drg_code" label="DRG" width="75" />
+            <el-table-column prop="setl_id" label="结算ID" width="125" />
+            <el-table-column prop="medcasno" label="病案号" width="110" />
+            <el-table-column prop="ipt_otp_no" label="住院号" width="110" />
+            <el-table-column prop="psn_name" label="姓名" width="75" />
+            <el-table-column prop="campus_name" label="院区" width="135" show-overflow-tooltip />
+            <el-table-column prop="doctor_name" label="主诊医生" width="82" />
+            <el-table-column prop="main_diag_name" label="主诊断" min-width="135" show-overflow-tooltip />
+            <el-table-column prop="main_oper_name" label="主手术" min-width="135" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.main_oper_name || '—' }}</template>
+            </el-table-column>
+            <el-table-column prop="drg_code" label="DRG" width="72" />
             <el-table-column label="上报状态" width="95">
               <template #default="{ row }">
                 <el-tag size="small" :type="row.upload_status === 'uploaded' ? 'success' : row.upload_status === 'failed' ? 'danger' : row.upload_status === 'revoked' ? 'warning' : 'info'">

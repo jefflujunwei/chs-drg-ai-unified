@@ -46,22 +46,168 @@ export interface ParsedRow {
   data: Record<string, any>;
 }
 
+export function decodeUploadFilename(raw: string): string {
+  if (!raw) return 'upload.xlsx';
+  if (/[\u4e00-\u9fff]/.test(raw)) return raw;
+  try {
+    const decoded = Buffer.from(raw, 'latin1').toString('utf8');
+    if (/[\u4e00-\u9fff]/.test(decoded) && !decoded.includes('\uFFFD')) return decoded;
+  } catch {
+    // fallback to original name
+  }
+  return raw;
+}
+
+function parseCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function extractXmlText(val: any): string {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') return String(val).trim();
+  if (typeof val === 'object') {
+    if ('#text' in val) return extractXmlText(val['#text']);
+    if ('Data' in val) return extractXmlText(val.Data);
+    if ('ss:Data' in val) return extractXmlText(val['ss:Data']);
+  }
+  return '';
+}
+
+function parseExcelSpreadsheetMl(parsed: any): ParsedRow[] | null {
+  const wb = parsed?.Workbook || parsed?.['ss:Workbook'];
+  if (!wb || typeof wb !== 'object') return null;
+  const rawSheets = wb.Worksheet || wb['ss:Worksheet'];
+  if (!rawSheets) return null;
+  const sheets = Array.isArray(rawSheets) ? rawSheets : [rawSheets];
+  const table = sheets[0]?.Table || sheets[0]?.['ss:Table'];
+  if (!table) return null;
+  const rawRows = table.Row || table['ss:Row'];
+  if (!rawRows) return [];
+  const rowList = Array.isArray(rawRows) ? rawRows : [rawRows];
+  if (rowList.length === 0) return [];
+
+  const rowToCells = (rowObj: any): string[] => {
+    const rawCells = rowObj?.Cell || rowObj?.['ss:Cell'];
+    if (!rawCells) return [];
+    const cellList = Array.isArray(rawCells) ? rawCells : [rawCells];
+    const cells: string[] = [];
+    let colIdx = 0;
+    for (const c of cellList) {
+      const explicitIdx = Number(c?.['@_ss:Index'] ?? c?.['@_Index']);
+      if (!Number.isNaN(explicitIdx) && explicitIdx >= 1) {
+        colIdx = explicitIdx - 1;
+      }
+      cells[colIdx] = extractXmlText(c);
+      colIdx++;
+    }
+    return cells;
+  };
+
+  const headers = rowToCells(rowList[0]).map((h) => h.trim());
+  const rows: ParsedRow[] = [];
+  for (let i = 1; i < rowList.length; i++) {
+    const cells = rowToCells(rowList[i]);
+    const obj: Record<string, any> = {};
+    let hasValue = false;
+    headers.forEach((h, idx) => {
+      if (!h) return;
+      const val = (cells[idx] ?? '').trim();
+      obj[h] = val;
+      if (val !== '') hasValue = true;
+    });
+    if (hasValue) rows.push({ rowNo: i + 1, data: obj });
+  }
+  return rows;
+}
+
 export async function parseTabularOrXmlFile(buffer: Buffer, fileName: string): Promise<{ format: 'xlsx' | 'xml' | 'csv'; rows: ParsedRow[] }> {
-  const lower = fileName.toLowerCase();
+  const lower = decodeUploadFilename(fileName).toLowerCase();
 
   if (lower.endsWith('.xml')) {
-    const parser = new XMLParser({ ignoreAttributes: false, trimValues: true });
-    const parsed = parser.parse(buffer.toString('utf8'));
-    const findArray = (obj: any): any[] => {
-      if (!obj || typeof obj !== 'object') return [];
-      if (Array.isArray(obj)) return obj;
-      for (const k of Object.keys(obj)) {
-        const res = findArray(obj[k]);
-        if (res.length > 0) return res;
+    const xmlStr = buffer.toString('utf8').replace(/^\uFEFF/, '').trim();
+    const parser = new XMLParser({ ignoreAttributes: false, trimValues: true, parseTagValue: false });
+    const parsed = parser.parse(xmlStr);
+
+    // 1. Excel / WPS SpreadsheetML (.xml saved from Excel/WPS)
+    const excelMlRows = parseExcelSpreadsheetMl(parsed);
+    if (excelMlRows !== null) {
+      return { format: 'xml', rows: excelMlRows };
+    }
+
+    // 2. Standard business XML (array of records or single record), skipping style/metadata blocks
+    const skipKeys = new Set(['?xml', 'Styles', 'Style', 'DocumentProperties', 'ExcelWorkbook', 'OfficeDocumentSettings', 'Names', 'WorksheetOptions', 'Column']);
+    const isDataRecord = (item: any): boolean => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+      const dataKeys = Object.keys(item).filter((k) => !k.startsWith('@_') && k !== '#text');
+      if (dataKeys.length === 0) return false;
+      return dataKeys.some((k) => {
+        const v = item[k];
+        return (typeof v === 'string' || typeof v === 'number') && String(v).trim() !== '';
+      });
+    };
+
+    const normalizeObj = (item: any): Record<string, any> => {
+      const out: Record<string, any> = {};
+      for (const [k, v] of Object.entries(item || {})) {
+        if (k.startsWith('@_') || k === '#text') continue;
+        out[k.trim()] = extractXmlText(v);
       }
+      return out;
+    };
+
+    const findRecords = (obj: any): any[] => {
+      if (!obj || typeof obj !== 'object') return [];
+      if (Array.isArray(obj)) {
+        const valid = obj.filter(isDataRecord);
+        if (valid.length > 0) return valid;
+        for (const el of obj) {
+          const nested = findRecords(el);
+          if (nested.length > 0) return nested;
+        }
+        return [];
+      }
+      for (const k of Object.keys(obj)) {
+        if (k.startsWith('@_') || skipKeys.has(k)) continue;
+        const val = obj[k];
+        if (Array.isArray(val)) {
+          const valid = val.filter(isDataRecord);
+          if (valid.length > 0) return valid;
+        }
+      }
+      for (const k of Object.keys(obj)) {
+        if (k.startsWith('@_') || skipKeys.has(k)) continue;
+        const nested = findRecords(obj[k]);
+        if (nested.length > 0) return nested;
+      }
+      // Single record fallback
+      if (isDataRecord(obj)) return [obj];
       return [];
     };
-    const items = findArray(parsed);
+
+    const items = findRecords(parsed)
+      .map(normalizeObj)
+      .filter((d) => Object.values(d).some((v) => String(v ?? '').trim() !== ''));
+
     return {
       format: 'xml',
       rows: items.map((d, idx) => ({ rowNo: idx + 1, data: d })),
@@ -72,15 +218,19 @@ export async function parseTabularOrXmlFile(buffer: Buffer, fileName: string): P
     const text = buffer.toString('utf8').replace(/^\uFEFF/, '');
     const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
     if (lines.length < 2) return { format: 'csv', rows: [] };
-    const headers = lines[0].split(',').map((h) => h.trim().replace(/^"|"$/g, ''));
+    const headers = parseCsvLine(lines[0]).map((h) => h.replace(/^"|"$/g, '').trim());
     const rows: ParsedRow[] = [];
     for (let i = 1; i < lines.length; i++) {
-      const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+      const cols = parseCsvLine(lines[i]);
       const obj: Record<string, any> = {};
+      let hasValue = false;
       headers.forEach((h, idx) => {
-        obj[h] = cols[idx] ?? '';
+        if (!h) return;
+        const val = (cols[idx] ?? '').trim();
+        obj[h] = val;
+        if (val !== '') hasValue = true;
       });
-      rows.push({ rowNo: i + 1, data: obj });
+      if (hasValue) rows.push({ rowNo: i + 1, data: obj });
     }
     return { format: 'csv', rows };
   }

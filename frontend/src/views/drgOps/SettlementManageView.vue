@@ -6,7 +6,8 @@
         <p>支持医保结算单 Excel/XML/CSV 一键导入自动转换、点费/费率灵活录入、异常数据手动处理，以及重点病例分组核对与医生申诉闭环</p>
       </div>
       <div class="page-header-actions">
-        <el-button plain size="small" @click="downloadFile('/api/drg/settlement/import/template', '医保结算单导入模板.xlsx')">下载标准导入模板</el-button>
+        <el-button plain size="small" @click="downloadFile('/api/drg/settlement/import/template', '医保结算单导入模板.xlsx')">下载 Excel 模板</el-button>
+        <el-button plain size="small" @click="downloadFile('/api/drg/settlement/import/template-xml', '医保结算单导入模板.xml')">下载 XML 模板</el-button>
       </div>
     </div>
 
@@ -84,6 +85,14 @@
             <el-table-column prop="dept_name" label="科室" width="120" />
             <el-table-column prop="doctor_name" label="申诉医生" width="95" />
             <el-table-column prop="reason" label="申诉理由" min-width="200" show-overflow-tooltip />
+            <el-table-column label="申诉佐证图片/附件" width="150">
+              <template #default="{ row }">
+                <el-button v-if="row.attachments?.length" link type="primary" size="small" @click="openReviewAppeal(row)">
+                  查看附件 ({{ row.attachments.length }})
+                </el-button>
+                <span v-else style="color: #909399; font-size: 12px">无附件</span>
+              </template>
+            </el-table-column>
             <el-table-column label="状态" width="110">
               <template #default="{ row }">
                 <el-tag size="small" :type="row.status === 'confirmed' ? 'success' : 'warning'">
@@ -131,9 +140,37 @@
     </el-dialog>
 
     <!-- YBB Review Appeal Dialog -->
-    <el-dialog v-model="reviewDialog" title="医保办申诉修改与确认" width="480px">
+    <el-dialog v-model="reviewDialog" title="医保办申诉修改与确认" width="580px" @closed="clearPreviewUrls">
       <el-form label-width="95px" size="small">
         <el-form-item label="申诉内容调整"><el-input v-model="reviewForm.reason" type="textarea" :rows="3" /></el-form-item>
+        <el-form-item label="临床依据说明" v-if="reviewForm.clinicalNote">
+          <el-input v-model="reviewForm.clinicalNote" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="申诉佐证材料">
+          <div v-if="reviewAttachments.length === 0" style="color: #909399; font-size: 12px">该申诉未上传佐证图片或附件</div>
+          <div v-else style="display: flex; flex-direction: column; gap: 8px; width: 100%">
+            <div v-if="previewImageList.length > 0" style="display: flex; flex-wrap: wrap; gap: 10px">
+              <div v-for="img in previewImageItems" :key="img.fileId" style="border: 1px solid #e4e7ed; border-radius: 6px; padding: 6px; text-align: center; background: #fafafa">
+                <el-image
+                  :src="img.blobUrl"
+                  :preview-src-list="previewImageList"
+                  preview-teleported
+                  fit="cover"
+                  style="width: 112px; height: 84px; border-radius: 4px; cursor: zoom-in; display: block"
+                />
+                <div style="font-size: 11px; color: #606266; max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px" :title="img.originalName">
+                  {{ img.originalName }}
+                </div>
+                <el-button link type="primary" size="small" @click="downloadFile(img.url, img.originalName)">下载原图</el-button>
+              </div>
+            </div>
+            <div v-if="otherAttachments.length > 0" style="display: flex; flex-wrap: wrap; gap: 8px">
+              <el-button v-for="f in otherAttachments" :key="f.fileId" size="small" plain type="primary" @click="downloadFile(f.url, f.originalName)">
+                下载附件：{{ f.originalName }}
+              </el-button>
+            </div>
+          </div>
+        </el-form-item>
         <el-form-item label="医保办意见"><el-input v-model="reviewForm.ybbOpinion" type="textarea" :rows="2" /></el-form-item>
         <el-form-item label="处理结果">
           <el-radio-group v-model="reviewForm.status">
@@ -151,9 +188,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage } from 'element-plus';
-import { api, downloadFile } from '../../api/client';
+import { api, downloadFile, fetchBlobUrl } from '../../api/client';
 
 const tab = ref('reconcile');
 const pointRate = ref(13300);
@@ -168,7 +205,26 @@ const appealDialog = ref(false);
 const appealForm = reactive({ recordId: '', reason: '', clinicalNote: '' });
 const appealFiles = ref<File[]>([]);
 const reviewDialog = ref(false);
-const reviewForm = reactive({ id: '', reason: '', ybbOpinion: '', status: 'confirmed' });
+const reviewForm = reactive({ id: '', reason: '', clinicalNote: '', ybbOpinion: '', status: 'confirmed' });
+const reviewAttachments = ref<any[]>([]);
+const previewImageItems = ref<Array<{ fileId: string; originalName: string; url: string; blobUrl: string }>>([]);
+const previewImageList = computed(() => previewImageItems.value.map((i) => i.blobUrl));
+const otherAttachments = computed(() => reviewAttachments.value.filter((f) => !isImageAttachment(f)));
+
+function isImageAttachment(f: any): boolean {
+  const name = String(f?.originalName || f?.fileId || '').toLowerCase();
+  const mime = String(f?.mimeType || '').toLowerCase();
+  return mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(name);
+}
+
+function clearPreviewUrls() {
+  for (const item of previewImageItems.value) {
+    if (item.blobUrl) URL.revokeObjectURL(item.blobUrl);
+  }
+  previewImageItems.value = [];
+}
+
+onBeforeUnmount(clearPreviewUrls);
 
 async function loadAll() {
   const [bRes, rRes] = await Promise.all([api.get('/api/drg/settlement/import/batches'), api.get('/api/drg/settlement/reconcile')]);
@@ -241,12 +297,28 @@ async function submitAppeal() {
   await loadAll();
 }
 
-function openReviewAppeal(row: any) {
+async function openReviewAppeal(row: any) {
+  clearPreviewUrls();
   reviewForm.id = row.id;
   reviewForm.reason = row.reason;
+  reviewForm.clinicalNote = row.clinical_note || '';
   reviewForm.ybbOpinion = row.ybb_opinion || '经医保办核实病案与手术记录，同意申诉意见并上报市医保中心。';
-  reviewForm.status = 'confirmed';
+  reviewForm.status = row.status === 'ybb_modified' ? 'ybb_modified' : 'confirmed';
+  reviewAttachments.value = Array.isArray(row.attachments) ? row.attachments : [];
   reviewDialog.value = true;
+
+  const imgs = reviewAttachments.value.filter(isImageAttachment);
+  const loaded: Array<{ fileId: string; originalName: string; url: string; blobUrl: string }> = [];
+  for (const img of imgs) {
+    try {
+      const sep = String(img.url).includes('?') ? '&' : '?';
+      const blobUrl = await fetchBlobUrl(`${img.url}${sep}inline=1`);
+      loaded.push({ fileId: img.fileId, originalName: img.originalName || img.fileId, url: img.url, blobUrl });
+    } catch {
+      // ignore missing file gracefully
+    }
+  }
+  previewImageItems.value = loaded;
 }
 
 async function submitReview() {

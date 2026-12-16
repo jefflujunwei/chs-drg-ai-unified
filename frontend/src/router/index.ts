@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/auth';
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'Login', component: () => import('../views/LoginView.vue'), meta: { public: true, title: '系统登录' } },
   { path: '/embed/drg-prior', name: 'WandaPriorEmbed', component: () => import('../views/embed/WandaPriorEmbedView.vue'), meta: { public: true, title: 'DRG事前预警与质控嵌入页' } },
+  { path: '/embed/his-appeals', name: 'HisAppealsEmbed', component: () => import('../views/embed/HisAppealsEmbedView.vue'), meta: { public: true, title: 'HIS医生工作站-待申诉违规单' } },
   { path: '/portal', name: 'UnifiedPortal', component: () => import('../views/PortalView.vue'), meta: { title: '统一应用门户' } },
   { path: '/bigscreen/drg-command', name: 'DrgCommandScreen', component: () => import('../views/bigscreen/DrgCommandScreenView.vue'), meta: { title: 'DRG智能运营指挥大屏' } },
   { path: '/bigscreen/perf-screen', name: 'PerfBigScreen', component: () => import('../views/bigscreen/PerfBigScreenView.vue'), meta: { title: '绩效管理指挥大屏' } },

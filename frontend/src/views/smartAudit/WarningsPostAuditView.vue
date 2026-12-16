@@ -15,28 +15,42 @@
         <!-- Item 75: 在院预警审核 -->
         <el-tab-pane label="在院预警审核" name="warnings">
           <div class="filter-bar">
-            <el-select v-model="wq.alertLevel" size="small" style="width: 130px" @change="loadWarnings">
+            <el-select v-model="wq.alertLevel" size="small" style="width: 125px" @change="loadWarnings">
               <el-option label="全部预警级别" value="all" />
               <el-option label="红灯(明确违规)" value="red" />
               <el-option label="黄灯(高度可疑)" value="yellow" />
               <el-option label="绿灯(轻度提示)" value="green" />
             </el-select>
-            <el-select v-model="wq.deptCode" clearable size="small" placeholder="科室" style="width: 135px" @change="loadWarnings">
+            <el-select v-model="wq.insutype" size="small" style="width: 120px" @change="loadWarnings">
+              <el-option label="全部医保类型" value="all" />
+              <el-option label="职工医保" value="310" />
+              <el-option label="居民医保" value="390" />
+              <el-option label="公务员补助" value="320" />
+            </el-select>
+            <el-select v-model="wq.deptCode" clearable size="small" placeholder="科室" style="width: 125px" @change="loadWarnings">
               <el-option v-for="d in depts" :key="d.code" :label="d.name" :value="d.code" />
             </el-select>
-            <el-select v-model="wq.doctorCode" clearable filterable size="small" placeholder="开单医生" style="width: 120px" @change="loadWarnings">
+            <el-select v-model="wq.doctorCode" clearable filterable size="small" placeholder="开单医生" style="width: 112px" @change="loadWarnings">
               <el-option v-for="doc in doctors" :key="doc.code" :label="doc.name" :value="doc.code" />
             </el-select>
-            <el-input v-model="wq.ruleCode" size="small" placeholder="规则编码" style="width: 105px" clearable @keyup.enter="loadWarnings" />
-            <el-date-picker v-model="wq.startDate" type="date" value-format="YYYY-MM-DD" size="small" placeholder="发生起期" style="width: 130px" clearable @change="loadWarnings" />
-            <el-date-picker v-model="wq.endDate" type="date" value-format="YYYY-MM-DD" size="small" placeholder="发生止期" style="width: 130px" clearable @change="loadWarnings" />
-            <el-input v-model="wq.keyword" size="small" placeholder="患者/病案号/项目/规则" style="width: 175px" clearable @keyup.enter="loadWarnings" />
+            <el-input v-model="wq.itemName" size="small" placeholder="医院项目名称" style="width: 125px" clearable @keyup.enter="loadWarnings" />
+            <el-input v-model="wq.ruleCode" size="small" placeholder="规则编码" style="width: 100px" clearable @keyup.enter="loadWarnings" />
+            <el-date-picker v-model="wq.startDate" type="date" value-format="YYYY-MM-DD" size="small" placeholder="发生起期" style="width: 126px" clearable @change="loadWarnings" />
+            <el-date-picker v-model="wq.endDate" type="date" value-format="YYYY-MM-DD" size="small" placeholder="发生止期" style="width: 126px" clearable @change="loadWarnings" />
+            <el-input v-model="wq.keyword" size="small" placeholder="患者/病案号/项目/规则" style="width: 155px" clearable @keyup.enter="loadWarnings" />
             <el-button type="primary" size="small" @click="loadWarnings">查询刷新</el-button>
             <el-switch v-model="autoRefresh" size="small" active-text="自动更新(30s)" @change="toggleAutoRefresh" />
           </div>
           <el-table :data="warnings" border size="small" max-height="460">
             <el-table-column prop="medcasno" label="病案号" width="104" />
             <el-table-column prop="psn_name" label="姓名" width="70" />
+            <el-table-column label="医保类型" width="88">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.insutype === '390' ? 'warning' : row.insutype === '320' ? 'success' : 'info'">
+                  {{ row.insutype === '390' ? '居民医保' : row.insutype === '320' ? '公务员补助' : '职工医保' }}
+                </el-tag>
+              </template>
+            </el-table-column>
             <el-table-column prop="dept_name" label="科室" width="94" show-overflow-tooltip />
             <el-table-column prop="doctor_name" label="医生" width="68" />
             <el-table-column prop="item_name" label="违规项目" width="118" show-overflow-tooltip />
@@ -125,7 +139,7 @@ const auth = useAuthStore();
 const depts = computed(() => auth.orgData?.depts || []);
 const doctors = computed(() => auth.orgData?.doctors || []);
 const tab = ref('warnings');
-const wq = reactive({ alertLevel: 'all', deptCode: '', doctorCode: '', ruleCode: '', startDate: '', endDate: '', keyword: '' });
+const wq = reactive({ alertLevel: 'all', insutype: 'all', deptCode: '', doctorCode: '', itemName: '', ruleCode: '', startDate: '', endDate: '', keyword: '' });
 const warnings = ref<any[]>([]);
 const autoRefresh = ref(false);
 let refreshTimer: number | null = null;
